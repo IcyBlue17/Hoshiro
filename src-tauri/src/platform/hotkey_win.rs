@@ -7,8 +7,13 @@
 //!   bar of the focused app (which then eats the Ctrl+V of the paste). Such releases are swallowed and
 //!   replayed after a tap of an unassigned key (`VK_MASK`), exactly like AutoHotkey does.
 //! - AltGr layouts send a fake Left Ctrl together with Right Alt; it is ignored.
-//! - Windows silently uninstalls low-level hooks that time out, so the hooks are re-installed periodically
-//!   while idle, and held modifiers are re-checked against the async key state.
+//! - Windows silently uninstalls low-level hooks that time out (a busy or power-throttled hook thread is
+//!   enough), after which no shortcut fires. The hook thread runs at time-critical priority and opts out of
+//!   EcoQoS throttling; a health check compares the system's last-input time with the last event the hooks
+//!   saw and re-installs them within a couple of seconds when input bypasses them; idle hooks are also
+//!   re-installed periodically, and held modifiers are re-checked against the async key state.
+//! - Input aimed at an elevated (administrator) window never reaches a non-elevated hook (UIPI). That is
+//!   not a dead hook: the health check leaves the hooks alone and logs it once per window.
 
 use super::*;
 use crate::platform::gesture::{
@@ -27,7 +32,12 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_LCONTROL};
+use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadInformation, SetThreadPriority, ThreadPowerThrottling, THREAD_POWER_THROTTLING_CURRENT_VERSION,
+    THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_TIME_CRITICAL,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_LCONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, KillTimer, PeekMessageW, PostThreadMessageW, SetTimer,
     SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
@@ -41,6 +51,17 @@ const WM_MASKED_RELEASE: u32 = WM_APP + 1;
 const REINSTALL_EVERY: Duration = Duration::from_secs(30);
 /// While modifiers are held, compare them with the async key state this often.
 const RESYNC_EVERY: Duration = Duration::from_millis(250);
+/// How often the hook thread checks that its hooks still see the user's input.
+const HEALTH_EVERY: Duration = Duration::from_secs(1);
+/// Input this much newer than anything the hooks saw means they were removed (ms of GetTickCount).
+const DEAD_GAP_MS: u32 = 1_500;
+/// Ignore input younger than this: its hook call may simply not have been delivered yet.
+const IN_FLIGHT_MS: u32 = 300;
+/// Never re-install for a dead-hook suspicion more often than this.
+const MIN_REINSTALL_GAP: Duration = Duration::from_secs(5);
+
+/// Event time (GetTickCount clock) of the last call into either hook, filtered or not.
+static LAST_HOOK_TIME: AtomicU32 = AtomicU32::new(0);
 
 enum Msg {
     Actions(Vec<HotkeyAction>),
@@ -330,8 +351,9 @@ fn current() -> Option<Arc<Shared>> {
 
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 && lparam.0 != 0 {
+        let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+        LAST_HOOK_TIME.store(kb.time, Ordering::Relaxed);
         if let Some(shared) = current() {
-            let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
             let msg = wparam.0 as u32;
             let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
             match std::panic::catch_unwind(AssertUnwindSafe(|| shared.on_key(kb, down))) {
@@ -346,6 +368,10 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
 
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let msg = wparam.0 as u32;
+    if code == HC_ACTION as i32 && lparam.0 != 0 {
+        // Every mouse move counts: the health check needs to see that the hooks are still called.
+        LAST_HOOK_TIME.store((*(lparam.0 as *const MSLLHOOKSTRUCT)).time, Ordering::Relaxed);
+    }
     if code == HC_ACTION as i32
         && lparam.0 != 0
         && matches!(msg, WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP)
@@ -365,6 +391,44 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
 struct Hooks {
     keyboard: HHOOK,
     mouse: Option<HHOOK>,
+}
+
+/// Pure: do the hooks look removed? `last_input` is the system's last input time, `last_hook` the last
+/// event time a hook saw, `now` the current tick (all GetTickCount ms, wrapping).
+fn hooks_look_dead(now: u32, last_input: u32, last_hook: u32) -> bool {
+    let missed = last_input.wrapping_sub(last_hook) as i32;
+    let age = now.wrapping_sub(last_input) as i32;
+    missed > DEAD_GAP_MS as i32 && age >= IN_FLIGHT_MS as i32
+}
+
+fn last_input_time() -> Option<u32> {
+    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
+}
+
+/// Low-level hooks are called on this thread and Windows removes them for good once a call times out, so
+/// keep the thread responsive: top priority, and no EcoQoS / efficiency-mode throttling (Windows 11 applies
+/// it to background apps, which is exactly what Hoshiro is while it waits in the tray).
+fn make_hook_thread_responsive() {
+    unsafe {
+        let me = GetCurrentThread();
+        if let Err(e) = SetThreadPriority(me, THREAD_PRIORITY_TIME_CRITICAL) {
+            log::debug!("SetThreadPriority failed: {e}");
+        }
+        let state = THREAD_POWER_THROTTLING_STATE {
+            Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask: 0, // controlled and off = never throttle
+        };
+        if let Err(e) = SetThreadInformation(
+            me,
+            ThreadPowerThrottling,
+            &state as *const _ as *const _,
+            std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32,
+        ) {
+            log::debug!("opting the hook thread out of power throttling failed: {e}"); // pre-1709 Windows
+        }
+    }
 }
 
 fn install_hooks() -> anyhow::Result<Hooks> {
@@ -506,6 +570,7 @@ impl Drop for Driver {
 }
 
 fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+    make_hook_thread_responsive();
     unsafe {
         // Make sure this thread has a message queue before anyone posts to it.
         let mut msg = MSG::default();
@@ -545,6 +610,23 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
     }
 
     let timer = unsafe { SetTimer(None, 0, REINSTALL_EVERY.as_millis() as u32, None) };
+    let health_timer = unsafe { SetTimer(None, 0, HEALTH_EVERY.as_millis() as u32, None) };
+    if let Some(t) = last_input_time() {
+        LAST_HOOK_TIME.store(t, Ordering::Relaxed); // nothing was missed before the hooks existed
+    }
+    let mut last_reinstall = Instant::now();
+    let mut unreachable_logged: u32 = 0;
+    let reinstall = |hooks: &mut Hooks, why: &str| match install_hooks() {
+        Ok(fresh) => {
+            remove_hooks(std::mem::replace(hooks, fresh));
+            seed_physical_mods();
+            if let Some(t) = last_input_time() {
+                LAST_HOOK_TIME.store(t, Ordering::Relaxed);
+            }
+            log::debug!("hooks re-installed ({why})");
+        }
+        Err(e) => log::warn!("re-installing hooks failed: {e:#}"),
+    };
     let mut msg = MSG::default();
     loop {
         let r = unsafe { GetMessageW(&mut msg, None, 0, 0) };
@@ -559,6 +641,32 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
                     log::warn!("replaying a masked release failed: {e:#}");
                 }
             }
+            WM_TIMER if health_timer != 0 && msg.wParam.0 == health_timer => {
+                // Only judge with the mouse hook in place: without it, mouse moves never reach a hook.
+                let (Some(input), true) = (last_input_time(), hooks.mouse.is_some()) else { continue };
+                let now = unsafe { GetTickCount() };
+                if !hooks_look_dead(now, input, LAST_HOOK_TIME.load(Ordering::Relaxed)) {
+                    continue;
+                }
+                if crate::platform::win::foreground_out_of_reach() {
+                    let fg = crate::platform::win::foreground().map(|f| f.pid).unwrap_or(0);
+                    if unreachable_logged != fg {
+                        unreachable_logged = fg;
+                        log::info!(
+                            "the focused window runs as administrator: Windows hides its input from Hoshiro, \
+                             shortcuts work there only if Hoshiro runs as administrator too"
+                        );
+                    }
+                    continue;
+                }
+                if last_reinstall.elapsed() < MIN_REINSTALL_GAP {
+                    continue;
+                }
+                log::warn!("keyboard/mouse hooks stopped receiving input (removed by Windows?); re-installing");
+                reinstall(&mut hooks, "input bypassed them");
+                last_reinstall = Instant::now();
+                shared.resync(true); // releases lost while the hooks were gone
+            }
             WM_TIMER => {
                 // A silent hook removal or a lost event can leave keys stuck in `held`, which would
                 // otherwise keep the re-install from ever running (the engine then dies permanently).
@@ -569,13 +677,8 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
                     && !shared.capturing.load(Ordering::Acquire)
                     && shared.now_ms().saturating_sub(shared.last_event_ms.load(Ordering::Relaxed)) > 5_000;
                 if idle {
-                    match install_hooks() {
-                        Ok(fresh) => {
-                            remove_hooks(std::mem::replace(&mut hooks, fresh));
-                            seed_physical_mods();
-                        }
-                        Err(e) => log::warn!("re-installing hooks failed: {e:#}"),
-                    }
+                    reinstall(&mut hooks, "periodic");
+                    last_reinstall = Instant::now();
                 }
             }
             _ => unsafe {
@@ -585,9 +688,11 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
         }
     }
 
-    if timer != 0 {
-        unsafe {
-            let _ = KillTimer(None, timer);
+    for t in [timer, health_timer] {
+        if t != 0 {
+            unsafe {
+                let _ = KillTimer(None, t);
+            }
         }
     }
     remove_hooks(hooks);
@@ -646,6 +751,26 @@ fn worker_main(shared: Arc<Shared>, rx: Receiver<Msg>, on_action: ActionCallback
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dead_hook_detection() {
+        // Hooks saw the latest input: healthy.
+        assert!(!hooks_look_dead(10_000, 9_000, 9_000));
+        // Input 2 s after the last hook call, and not in flight: dead.
+        assert!(hooks_look_dead(12_000, 11_000, 9_000));
+        // Same gap, but the input is only 100 ms old: its hook call may still be queued.
+        assert!(!hooks_look_dead(11_100, 11_000, 9_000));
+        // Small gaps are noise.
+        assert!(!hooks_look_dead(12_000, 10_000, 9_000));
+        // GetTickCount wraps after 49.7 days.
+        assert!(hooks_look_dead(1_000, 500, u32::MAX - 2_000));
+        assert!(!hooks_look_dead(1_000, 500, 400));
     }
 }
 
