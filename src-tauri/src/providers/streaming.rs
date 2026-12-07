@@ -17,6 +17,9 @@ pub fn start(
     words: Vec<String>,
 ) -> (PcmSender, tauri::async_runtime::JoinHandle<anyhow::Result<String>>) {
     // Share MiMo/reqwest's TLS provider; avoid enabling a second crypto backend for the SDK.
+    // ring stays the backend (aws-lc-rs would need cmake/NASM on every build machine); rustls 0.23.48
+    // deprecates it only for lacking post-quantum key exchange.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let task = tauri::async_runtime::spawn(async move {

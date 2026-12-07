@@ -116,8 +116,7 @@ fn light_taskbar() -> bool {
 pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let menu = build_menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(tray_icon()?)
-        .icon_as_template(true)
+        .icon_templated(tray_icon()?)
         .tooltip("Hoshiro")
         .menu(&menu)
         // macOS: the menu opens on click. Windows convention: click opens the app, right-click the menu.
