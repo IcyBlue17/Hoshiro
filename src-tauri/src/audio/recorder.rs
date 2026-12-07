@@ -521,6 +521,12 @@ fn open_stream(device: &cpal::Device, tx: Sender<Msg>) -> anyhow::Result<(cpal::
         SampleFormat::I8 => build::<i8>(device, &config, channels, tx)?,
         SampleFormat::U8 => build::<u8>(device, &config, channels, tx)?,
         SampleFormat::F64 => build::<f64>(device, &config, channels, tx)?,
+        // cpal 0.18 ranks I32 / I24 above I16 for the default config, so 24-bit interfaces now arrive here.
+        SampleFormat::I24 => build::<cpal::I24>(device, &config, channels, tx)?,
+        SampleFormat::U24 => build::<cpal::U24>(device, &config, channels, tx)?,
+        SampleFormat::U32 => build::<u32>(device, &config, channels, tx)?,
+        SampleFormat::I64 => build::<i64>(device, &config, channels, tx)?,
+        SampleFormat::U64 => build::<u64>(device, &config, channels, tx)?,
         other => anyhow::bail!("unsupported sample format {other:?}"),
     };
     Ok((stream, rate, channels, format))
