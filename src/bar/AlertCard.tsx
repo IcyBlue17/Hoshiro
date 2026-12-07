@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import type { AlertAction, BarAlert } from "../lib/types";
 
 /** Renders `[[fn]]` and `*Esc*` tokens as keycaps. */
-export function withKeycaps(text: string): ReactNode {
+function withKeycaps(text: string): ReactNode {
   const parts = text.split(/(\[\[[^\]]+\]\]|\*[^*\s][^*]*\*)/g);
   return parts.map((p, i) => {
     const m = /^\[\[([^\]]+)\]\]$/.exec(p) ?? /^\*([^*]+)\*$/.exec(p);

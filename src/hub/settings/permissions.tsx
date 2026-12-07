@@ -19,7 +19,7 @@ const LINUX_PERMISSIONS: { kind: PermissionKind; title: string; desc: string }[]
   { kind: "accessibility", title: "模拟输入", desc: "用于把文字粘贴到光标处（写入 /dev/uinput）。" },
 ];
 
-export const PERMISSION_INFO: { kind: PermissionKind; title: string; desc: string }[] = IS_LINUX
+const PERMISSION_INFO: { kind: PermissionKind; title: string; desc: string }[] = IS_LINUX
   ? LINUX_PERMISSIONS
   : IS_WINDOWS
   ? [
@@ -35,7 +35,7 @@ export const PERMISSION_INFO: { kind: PermissionKind; title: string; desc: strin
       { kind: "inputMonitoring", title: "输入监控", desc: "用于识别 Fn 等全局快捷键。" },
     ];
 
-export function usePermissions(active = true) {
+function usePermissions(active = true) {
   const [perms, setPerms] = useState<Permissions | null>(null);
   const refresh = useCallback(() => {
     api.getPermissions().then(setPerms).catch(() => {});

@@ -15,7 +15,7 @@ function useRise(dep?: unknown): boolean {
   return up;
 }
 
-export function Card({ title, sub, children, className = "" }: { title: string; sub?: ReactNode; children: ReactNode; className?: string }) {
+function Card({ title, sub, children, className = "" }: { title: string; sub?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`card us-card ${className}`}>
       <div className="us-head">

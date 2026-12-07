@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, listen } from "../lib/ipc";
 import { EVENTS, type Settings } from "../lib/types";
 
@@ -78,17 +78,4 @@ export function useSettingsStore() {
   const reload = useCallback(() => api.getSettings().then(apply), [apply]);
 
   return { settings, update, reload };
-}
-
-export function useAppMemo(
-  settings: Settings,
-  update: AppCtx["update"],
-  openSettings: AppCtx["openSettings"],
-  navigate: AppCtx["navigate"],
-  version: string,
-) {
-  return useMemo(
-    () => ({ settings, update, openSettings, navigate, version }),
-    [settings, update, openSettings, navigate, version],
-  );
 }

@@ -16,7 +16,7 @@ export async function mockListen<T>(event: string, handler: (payload: T) => void
   return () => listeners.get(event)?.delete(handler as Handler);
 }
 
-export const defaultSettings: Settings = {
+const defaultSettings: Settings = {
   shortcuts: {
     trigger: "hold",
     dictation: ["Fn"],

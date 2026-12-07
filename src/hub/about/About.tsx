@@ -20,8 +20,8 @@ interface Component {
 const RUST = data.rust as Component[];
 const JS = data.js as Component[];
 
-export const REPO_URL = "https://github.com/IcyBlue17/hoshiro";
-export const TAGLINE = IS_PC ? "按住快捷键说话，松开就是写好的字" : "按住 Fn 说话，松开就是写好的字";
+const REPO_URL = "https://github.com/IcyBlue17/hoshiro";
+const TAGLINE = IS_PC ? "按住快捷键说话，松开就是写好的字" : "按住 Fn 说话，松开就是写好的字";
 
 export function AboutSection() {
   const { version } = useApp();
