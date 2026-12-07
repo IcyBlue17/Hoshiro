@@ -113,4 +113,4 @@ runs:
           echo "identity=$identity"
           echo "notarized=$notarized"
         } >> "$GITHUB_OUTPUT"
-        echo "macOS 签名：$mode（$identity），公证：$notarized"
+        echo "macOS 签名：${mode}（${identity}），公证：$notarized"

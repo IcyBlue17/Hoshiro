@@ -34,4 +34,4 @@ case "$mode" in
     ;;
   *) echo "::error::未知签名方式 $mode"; exit 1 ;;
 esac
-echo "签名检查通过（$mode，公证：$notarized）"
+echo "签名检查通过（${mode}，公证：${notarized}）"

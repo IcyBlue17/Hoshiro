@@ -103,7 +103,7 @@ jobs:
           for dmg in "${dmgs[@]}"; do
             name=$(basename "$dmg")
             if ! grep -qxF "$name" <<<"$assets"; then
-              echo "::error::release 里没有 $name，附件有：$assets"; exit 1
+              echo "::error::release 里没有 ${name}，附件有：$assets"; exit 1
             fi
             gh release upload "${{ github.ref_name }}" "$dmg" --clobber
           done
