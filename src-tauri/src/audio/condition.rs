@@ -44,13 +44,19 @@ pub fn prepare_for_asr(samples: &[i16]) -> Vec<i16> {
 
     let mut gain = 1.0f32;
     if loud > 1.0 && peak > 1.0 {
-        let want = (TARGET_LEVEL * 32767.0 / loud).min(MAX_GAIN).min(PEAK_CEILING * 32767.0 / peak);
+        let want = (TARGET_LEVEL * 32767.0 / loud)
+            .min(MAX_GAIN)
+            .min(PEAK_CEILING * 32767.0 / peak);
         if want >= MIN_GAIN {
             gain = want;
         }
     }
 
-    out.extend(samples.iter().map(|&s| (centred(s) * gain).round().clamp(-32768.0, 32767.0) as i16));
+    out.extend(
+        samples
+            .iter()
+            .map(|&s| (centred(s) * gain).round().clamp(-32768.0, 32767.0) as i16),
+    );
     out.resize(out.len() + pad, 0);
     out
 }
@@ -62,7 +68,9 @@ mod tests {
     const PAD: usize = PAD_MS * 16;
 
     fn tone(amp: f32, n: usize) -> Vec<i16> {
-        (0..n).map(|i| (amp * 32767.0 * (i as f32 * 0.07).sin()) as i16).collect()
+        (0..n)
+            .map(|i| (amp * 32767.0 * (i as f32 * 0.07).sin()) as i16)
+            .collect()
     }
 
     fn peak(x: &[i16]) -> i32 {
