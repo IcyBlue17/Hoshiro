@@ -473,7 +473,7 @@ fn version_string(path: &Path, field: &str) -> Option<String> {
         let q = wide("\\VarFileInfo\\Translation");
         if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && !ptr.is_null() {
             let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
-            langs.extend(pairs.chunks_exact(2).map(|c| (c[0], c[1])));
+            langs.extend(pairs.as_chunks::<2>().0.iter().map(|&[lang, cp]| (lang, cp)));
         }
         // Prefer the user's UI language implicitly by order, then the common English / neutral fallbacks.
         langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x0000, 0x04B0)]);

@@ -63,7 +63,7 @@ fn tray_icon() -> anyhow::Result<Image<'static>> {
     let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?.to_owned();
     if cfg!(any(windows, target_os = "linux")) && !light_taskbar() {
         let mut rgba = icon.rgba().to_vec();
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px[0] = 255 - px[0];
             px[1] = 255 - px[1];
             px[2] = 255 - px[2];

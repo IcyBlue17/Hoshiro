@@ -268,7 +268,7 @@ fn read_text() -> Option<String> {
     unsafe {
         let h = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
         let bytes = read_global(h)?;
-        let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
         Some(win::from_wide(&units)).filter(|s| !s.is_empty())
     }
 }

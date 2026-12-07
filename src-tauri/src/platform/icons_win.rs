@@ -125,9 +125,9 @@ fn shell_icon(path: &Path, px: u32) -> Option<Vec<u8>> {
 
 /// Shell bitmaps are premultiplied BGRA; icons without any alpha are opaque.
 fn bgra_to_rgba(bgra: &[u8]) -> Vec<u8> {
-    let has_alpha = bgra.chunks_exact(4).any(|p| p[3] != 0);
+    let has_alpha = bgra.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
     let mut rgba = Vec::with_capacity(bgra.len());
-    for p in bgra.chunks_exact(4) {
+    for p in bgra.as_chunks::<4>().0 {
         let (b, g, r) = (p[0], p[1], p[2]);
         if !has_alpha {
             rgba.extend_from_slice(&[r, g, b, 255]);
