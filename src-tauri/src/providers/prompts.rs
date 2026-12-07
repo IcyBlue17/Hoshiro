@@ -226,6 +226,7 @@ EXAMPLES
 {"action":"replace","text":"Could you send me the file when you get a chance? Thanks!"}
 "#;
 
+#[cfg(test)]
 pub fn system_prompt(mode: Mode, smart_formatting: bool) -> String {
     system_prompt_for(mode, smart_formatting, false)
 }

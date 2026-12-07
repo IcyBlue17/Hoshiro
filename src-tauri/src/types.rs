@@ -423,7 +423,7 @@ pub enum PermissionState {
     NotDetermined,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Permissions {
     pub microphone: PermissionState,

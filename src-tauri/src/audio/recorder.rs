@@ -290,7 +290,6 @@ struct Session {
     stream_thread: JoinHandle<()>,
     msg_tx: Sender<Msg>,
     worker: JoinHandle<()>,
-    failed: Arc<AtomicBool>,
 }
 
 pub struct Recorder {
@@ -364,13 +363,12 @@ impl Recorder {
         };
 
         let failed = Arc::new(AtomicBool::new(false));
-        let worker_failed = failed.clone();
         let worker = std::thread::Builder::new()
             .name("hoshiro-audio-dsp".into())
-            .spawn(move || worker_main(rate, sink, msg_rx, worker_failed))
+            .spawn(move || worker_main(rate, sink, msg_rx, failed))
             .context("spawn audio worker")?;
 
-        *guard = Some(Session { stop_stream: stop_tx, stream_thread, msg_tx, worker, failed });
+        *guard = Some(Session { stop_stream: stop_tx, stream_thread, msg_tx, worker });
         Ok(())
     }
 
@@ -395,10 +393,6 @@ impl Recorder {
         if let Some(session) = self.inner.lock().take() {
             shutdown(session, true);
         }
-    }
-
-    pub fn is_recording(&self) -> bool {
-        self.inner.lock().as_ref().map(|s| !s.failed.load(Ordering::Relaxed)).unwrap_or(false)
     }
 }
 

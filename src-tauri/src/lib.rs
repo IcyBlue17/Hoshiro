@@ -107,10 +107,6 @@ fn start_engine(app: &AppHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn same_permissions(a: &Permissions, b: &Permissions) -> bool {
-    a.microphone == b.microphone && a.accessibility == b.accessibility && a.input_monitoring == b.input_monitoring
-}
-
 /// Keeps the hotkey engine alive and tells the UI when permissions change.
 fn spawn_permission_watcher(app: &AppHandle) {
     let app = app.clone();
@@ -124,7 +120,7 @@ fn spawn_permission_watcher(app: &AppHandle) {
                 Ok(p) => p,
                 Err(_) => continue,
             };
-            let mut changed = last.as_ref().is_none_or(|l| !same_permissions(l, &perms));
+            let mut changed = last.as_ref() != Some(&perms);
 
             let active = app.state::<AppState>().engine.lock().as_ref().map(|e| e.0.is_active());
             match active {

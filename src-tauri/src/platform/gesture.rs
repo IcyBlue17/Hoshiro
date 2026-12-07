@@ -507,10 +507,6 @@ impl GestureMachine {
         self.held.iter().copied().filter(|k| is_modifier(k)).collect()
     }
 
-    pub fn is_held(&self, key: &str) -> bool {
-        self.held.contains(&key)
-    }
-
     /// Absolute time (ms) at which `on_timer` has something to do.
     pub fn next_deadline(&self) -> Option<u64> {
         self.pending_tap
