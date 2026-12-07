@@ -74,14 +74,14 @@ pub fn percentile(sorted: &[u64], p: f64) -> u64 {
     }
 }
 
-pub fn latency(values: &mut Vec<u64>) -> crate::types::LatencyStat {
+pub fn latency(values: &mut [u64]) -> crate::types::LatencyStat {
     values.sort_unstable();
     let n = values.len() as u64;
     crate::types::LatencyStat {
         samples: n,
         median_ms: percentile(values, 0.5),
         p90_ms: percentile(values, 0.9),
-        mean_ms: if n == 0 { 0 } else { values.iter().sum::<u64>() / n },
+        mean_ms: values.iter().sum::<u64>().checked_div(n).unwrap_or(0),
     }
 }
 

@@ -977,10 +977,11 @@ mod tests {
         rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Medium).await.unwrap();
         let ep3 = LlmEndpointConfig { model: "gemini-3-test-a".into(), ..ep };
         rewrite_with(LlmProvider::Gemini, &ep3, &r, 10, Effort::Off).await.unwrap();
-        let reqs = seen.lock().unwrap();
-        assert_eq!(body_of(&reqs[0])["generationConfig"]["thinkingConfig"], json!({"thinkingBudget": 8192}));
-        assert_eq!(body_of(&reqs[1])["generationConfig"]["thinkingConfig"], json!({"thinkingLevel": "minimal"}));
-        drop(reqs);
+        {
+            let reqs = seen.lock().unwrap();
+            assert_eq!(body_of(&reqs[0])["generationConfig"]["thinkingConfig"], json!({"thinkingBudget": 8192}));
+            assert_eq!(body_of(&reqs[1])["generationConfig"]["thinkingConfig"], json!({"thinkingLevel": "minimal"}));
+        }
 
         let (base, seen) = serve(vec![
             (400, r#"{"error":{"message":"Thinking level minimal is not supported"}}"#),
@@ -1174,9 +1175,7 @@ mod tests {
             let _held = listener.accept().await;
             tokio::time::sleep(Duration::from_secs(5)).await;
         });
-        let mut cfg = LlmConfig::default();
-        cfg.timeout_secs = 1;
-        cfg.provider = LlmProvider::Openai;
+        let mut cfg = LlmConfig { timeout_secs: 1, provider: LlmProvider::Openai, ..Default::default() };
         cfg.openai = LlmEndpointConfig { api_key: "k".into(), base_url: format!("http://{addr}"), model: "m".into() };
         let t = Instant::now();
         let err = rewrite(&cfg, &req(Mode::Dictation, "你好")).await.unwrap_err().to_string();

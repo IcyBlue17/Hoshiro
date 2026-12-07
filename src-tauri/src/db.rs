@@ -97,7 +97,7 @@ fn row_to_history(r: &Row<'_>) -> rusqlite::Result<HistoryRow> {
     Ok(HistoryRow {
         id: r.get(0)?,
         created_at: r.get(1)?,
-        mode: Mode::from_str(&r.get::<_, String>(2)?),
+        mode: Mode::parse(&r.get::<_, String>(2)?),
         status: r.get(3)?,
         raw_text: r.get(4)?,
         refined_text: r.get(5)?,

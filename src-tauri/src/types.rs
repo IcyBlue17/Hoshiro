@@ -20,7 +20,8 @@ impl Mode {
             Mode::Ask => "ask",
         }
     }
-    pub fn from_str(s: &str) -> Mode {
+    /// Unknown names fall back to dictation.
+    pub fn parse(s: &str) -> Mode {
         match s {
             "translation" => Mode::Translation,
             "ask" => Mode::Ask,

@@ -8,7 +8,7 @@ use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rodio::buffer::SamplesBuffer;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,7 +55,7 @@ enum Cmd {
 
 static TX: Lazy<Mutex<Option<Sender<Cmd>>>> = Lazy::new(|| Mutex::new(None));
 
-fn load_bank(dir: &PathBuf) -> Bank {
+fn load_bank(dir: &Path) -> Bank {
     let mut bank = Bank::new();
     for sound in Sound::ALL {
         let path = dir.join(sound.file_name());
@@ -73,7 +73,7 @@ fn load_bank(dir: &PathBuf) -> Bank {
 }
 
 /// Initialise with the directory containing the sound files (resolved by the core from Tauri resources).
-pub fn init(sounds_dir: std::path::PathBuf) {
+pub fn init(sounds_dir: PathBuf) {
     let bank = load_bank(&sounds_dir);
     log::info!("loaded {} interaction sounds from {}", bank.len(), sounds_dir.display());
     let mut slot = TX.lock();

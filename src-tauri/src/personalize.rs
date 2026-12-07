@@ -214,8 +214,7 @@ mod tests {
     #[test]
     fn schedule_thresholds_and_jitter_survive_restarts() {
         let now = Utc::now();
-        let mut p = PersonalProfile::default();
-        p.pending_sessions = 9;
+        let mut p = PersonalProfile { pending_sessions: 9, ..Default::default() };
         assert!(!eligible(&p, false, now));
         assert!(eligible(&p, true, now));
         p.pending_sessions = 10;
@@ -237,8 +236,7 @@ mod tests {
 
     #[test]
     fn resolves_personalization_model() {
-        let mut cfg = LlmConfig::default();
-        cfg.provider = LlmProvider::Anthropic;
+        let mut cfg = LlmConfig { provider: LlmProvider::Anthropic, ..Default::default() };
         cfg.anthropic.api_key = "ak".into();
         cfg.gemini.api_key = "gk".into();
         cfg.personalization.reasoning_effort = "high".into();
@@ -259,10 +257,12 @@ mod tests {
 
     #[test]
     fn validates_unicode_limits_and_deduplicates() {
-        let mut p = PersonalProfile::default();
-        p.vocabulary = vec![" Tauri ".into(), "tauri".into(), "字".repeat(33)];
-        p.verbal_tics = (0..40).map(|n| format!("词{n}")).collect();
-        p.prompt_addendum = "字".repeat(1300);
+        let mut p = PersonalProfile {
+            vocabulary: vec![" Tauri ".into(), "tauri".into(), "字".repeat(33)],
+            verbal_tics: (0..40).map(|n| format!("词{n}")).collect(),
+            prompt_addendum: "字".repeat(1300),
+            ..Default::default()
+        };
         sanitize(&mut p);
         assert_eq!(p.vocabulary, vec!["Tauri"]);
         assert_eq!(p.verbal_tics.len(), 30);

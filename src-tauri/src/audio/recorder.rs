@@ -168,7 +168,7 @@ fn frame_db(frame: &[i16]) -> f32 {
 impl Processor {
     pub fn new(in_rate: u32, sink: Arc<dyn RecorderSink>, cfg: ChunkConfig) -> Self {
         let mut recent_db = VecDeque::with_capacity(NOISE_WINDOW_FRAMES + 1);
-        recent_db.extend(std::iter::repeat(-60.0).take(NOISE_WINDOW_FRAMES));
+        recent_db.extend(std::iter::repeat_n(-60.0, NOISE_WINDOW_FRAMES));
         Self {
             sink,
             resampler: Resampler::new(in_rate, TARGET_SAMPLE_RATE),
@@ -539,7 +539,7 @@ where
 {
     let err_tx = tx.clone();
     let stream = device.build_input_stream(
-        config.clone(),
+        *config,
         move |data: &[T], _| {
             let mono: Vec<f32> = if channels == 1 {
                 data.iter().map(|s| s.to_sample::<f32>()).collect()

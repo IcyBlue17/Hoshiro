@@ -217,8 +217,7 @@ mod tests {
                 assert!(payload["audio"].is_string());
                 socket.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
             });
-            let mut cfg = AsrConfig::default();
-            cfg.provider = "cloudflare".into();
+            let mut cfg = AsrConfig { provider: "cloudflare".into(), ..Default::default() };
             cfg.cloudflare.api_key = "test-token".into();
             let result = cloudflare_at(&url, &cfg, wav::encode_wav(&[0; 160], 16000), "zh", &["Hoshiro".into()]).await;
             assert_eq!(result.is_ok(), success);

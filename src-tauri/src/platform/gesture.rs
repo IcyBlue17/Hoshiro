@@ -323,7 +323,7 @@ pub fn parse_binding(s: &str) -> Option<Binding> {
     }
     // "Cmd++" style: a trailing '+' token is the plus key.
     let mut tokens: Vec<&str> = s.split('+').map(|t| t.trim()).collect();
-    if tokens.len() >= 2 && tokens.last() == Some(&"") && tokens[tokens.len() - 2] == "" {
+    if tokens.len() >= 2 && tokens.last() == Some(&"") && tokens[tokens.len() - 2].is_empty() {
         tokens.truncate(tokens.len() - 2);
         tokens.push("plus");
     }

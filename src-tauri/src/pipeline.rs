@@ -521,7 +521,7 @@ fn spawn_auto_dictionary(app: &AppHandle, inserted: String, id: String, app_name
             let state = app.state::<AppState>();
             if state.settings.read().style.auto_add_dictionary {
                 if let Some(word) = autodict::detect_correction(&inserted, &region) {
-                    if state.db.add_words(&[word.clone()], "auto").is_ok_and(|v| !v.is_empty()) {
+                    if state.db.add_words(std::slice::from_ref(&word), "auto").is_ok_and(|v| !v.is_empty()) {
                         emit_history_changed(&app);
                         notify::alert("dictionary_added", format!("“{word}” 已添加到您的词典"), "success")
                             .duration(Some(3500)).show(&app);

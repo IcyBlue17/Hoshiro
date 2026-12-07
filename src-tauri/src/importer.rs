@@ -272,16 +272,36 @@ struct LegacyInfo {
     window_title: Option<String>,
 }
 
-fn build_row(
+/// The columns `history_v2` and the legacy `history` table have in common.
+struct SourceRow {
     id: String,
     status: Option<String>,
     mode: Option<String>,
-    refined_col: Option<String>,
+    refined_text: Option<String>,
     duration: Option<f64>,
     created_at: Option<String>,
     mode_meta: Option<String>,
-    legacy: Option<&LegacyInfo>,
-) -> HistoryRow {
+}
+
+impl SourceRow {
+    /// Reads the first seven columns of `SOURCE_COLUMNS`.
+    fn read(r: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get(0)?,
+            status: r.get(1)?,
+            mode: r.get(2)?,
+            refined_text: r.get(3)?,
+            duration: r.get(4)?,
+            created_at: r.get(5)?,
+            mode_meta: r.get(6)?,
+        })
+    }
+}
+
+const SOURCE_COLUMNS: &str = "id, status, mode, refined_text, duration, created_at, CAST(mode_meta AS TEXT)";
+
+fn build_row(src: SourceRow, legacy: Option<&LegacyInfo>) -> HistoryRow {
+    let SourceRow { id, status, mode, refined_text: refined_col, duration, created_at, mode_meta } = src;
     let meta: Option<Value> = mode_meta.as_deref().and_then(|m| serde_json::from_str(m).ok());
     let ai = meta.as_ref().and_then(|m| m.get("ai_result"));
     let from_meta = ai.and_then(|a| a.get("refined_text")).and_then(Value::as_str).map(String::from);
@@ -379,55 +399,28 @@ fn read_rows_from(conn: &Connection) -> anyhow::Result<Vec<HistoryRow>> {
 
     let mut rows = Vec::new();
     if has_v2 {
-        let mut stmt = conn.prepare(
-            "SELECT id, status, mode, refined_text, duration, created_at, CAST(mode_meta AS TEXT) FROM history_v2",
-        )?;
-        let it = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, Option<String>>(1)?,
-                r.get::<_, Option<String>>(2)?,
-                r.get::<_, Option<String>>(3)?,
-                r.get::<_, Option<f64>>(4)?,
-                r.get::<_, Option<String>>(5)?,
-                r.get::<_, Option<String>>(6)?,
-            ))
-        })?;
-        for x in it {
-            let (id, status, mode, refined, dur, created, meta) = x?;
-            v2_ids.insert(id.clone());
-            rows.push((id, status, mode, refined, dur, created, meta));
+        let mut stmt = conn.prepare(&format!("SELECT {SOURCE_COLUMNS} FROM history_v2"))?;
+        for row in stmt.query_map([], SourceRow::read)? {
+            let row = row?;
+            v2_ids.insert(row.id.clone());
+            rows.push(row);
         }
     }
 
     if table_exists(conn, "history") {
-        let q = conn.prepare(
-            "SELECT id, status, mode, refined_text, duration, created_at, CAST(mode_meta AS TEXT), \
-             focused_app_name, focused_app_bundle_id, focused_app_window_title FROM history",
-        );
+        let q = conn.prepare(&format!(
+            "SELECT {SOURCE_COLUMNS}, focused_app_name, focused_app_bundle_id, focused_app_window_title FROM history"
+        ));
         if let Ok(mut stmt) = q {
             let it = stmt.query_map([], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    r.get::<_, Option<String>>(3)?,
-                    r.get::<_, Option<f64>>(4)?,
-                    r.get::<_, Option<String>>(5)?,
-                    r.get::<_, Option<String>>(6)?,
-                    LegacyInfo {
-                        app_name: r.get(7)?,
-                        bundle_id: r.get(8)?,
-                        window_title: r.get(9)?,
-                    },
-                ))
+                let info = LegacyInfo { app_name: r.get(7)?, bundle_id: r.get(8)?, window_title: r.get(9)? };
+                Ok((SourceRow::read(r)?, info))
             })?;
-            for x in it.flatten() {
-                let (id, status, mode, refined, dur, created, meta, info) = x;
-                if v2_ids.contains(&id) {
-                    legacy.insert(id, info);
+            for (row, info) in it.flatten() {
+                if v2_ids.contains(&row.id) {
+                    legacy.insert(row.id, info);
                 } else {
-                    legacy_only.push(build_row(id, status, mode, refined, dur, created, meta, Some(&info)));
+                    legacy_only.push(build_row(row, Some(&info)));
                 }
             }
         }
@@ -435,9 +428,9 @@ fn read_rows_from(conn: &Connection) -> anyhow::Result<Vec<HistoryRow>> {
 
     let mut out: Vec<HistoryRow> = rows
         .into_iter()
-        .map(|(id, status, mode, refined, dur, created, meta)| {
-            let info = legacy.get(&id);
-            build_row(id, status, mode, refined, dur, created, meta, info)
+        .map(|row| {
+            let info = legacy.get(&row.id);
+            build_row(row, info)
         })
         .collect();
     out.extend(legacy_only);
