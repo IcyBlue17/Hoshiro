@@ -71,14 +71,22 @@ mod linux_impl {
     }
 
     fn pactl(args: &[&str]) -> Option<String> {
-        let out = Command::new("pactl").args(args).output().ok()?;
+        // pactl localizes its yes/no answers ("静音：是"): force the C locale so `is_muted` can parse them.
+        let out = Command::new("pactl").env("LC_ALL", "C").env("LANGUAGE", "C").args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
 
     fn is_muted(sink: &str) -> Option<bool> {
-        // "Mute: yes" (the label is localized on some versions, the value is not)
-        let out = pactl(&["get-sink-mute", sink])?;
-        Some(out.split_whitespace().last()? == "yes")
+        parse_mute(&pactl(&["get-sink-mute", sink])?)
+    }
+
+    /// "Mute: yes" / "Mute: no" (C locale). Anything else is unknown rather than "not muted".
+    pub(super) fn parse_mute(out: &str) -> Option<bool> {
+        match out.split_whitespace().last()? {
+            "yes" => Some(true),
+            "no" => Some(false),
+            _ => None,
+        }
     }
 
     pub fn mute() -> Option<Muted> {
@@ -95,6 +103,17 @@ mod linux_impl {
         // Only undo our own change, on the sink we muted even if it is no longer the default.
         if is_muted(&state.sink) == Some(true) {
             let _ = pactl(&["set-sink-mute", &state.sink, "0"]);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn mute_answers() {
+            assert_eq!(super::parse_mute("Mute: yes"), Some(true));
+            assert_eq!(super::parse_mute("Mute: no\n"), Some(false));
+            // A localized answer must not read as "not muted" (that left the system muted forever).
+            assert_eq!(super::parse_mute("静音：是"), None);
         }
     }
 }

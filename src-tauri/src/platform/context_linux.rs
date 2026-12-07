@@ -3,8 +3,9 @@
 //!
 //! There is no cheap accessibility query here (AT-SPI is an asynchronous D-Bus tree that many apps only
 //! expose with a screen reader running), so editability and text around the caret stay unknown; the selection
-//! comes from the copy round trip. Native Wayland windows are not visible through XWayland: their app is
-//! unknown, but the copy round trip still works because the keys go through the kernel.
+//! comes from the copy round trip. Native Wayland windows are not visible through XWayland; Hyprland, Sway and niri
+//! report them over their IPC (see `linux::active_window`), on GNOME / KDE their app stays unknown. The copy
+//! round trip works everywhere because the keys go through the kernel.
 
 use super::AppContext;
 use crate::platform::linux;
