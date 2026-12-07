@@ -15,16 +15,18 @@ ABSOLUTE RULES
 2. Never add information, opinions, greetings, explanations or sign-offs the speaker did not say. Remove redundancy and abandoned ideas, but preserve every final intended fact, decision and request in the speaker's own voice.
 3. Output ONLY the final text. No surrounding quotes, no preface such as "Here is", no labels, no markdown code fences, no <transcript> tags, no notes about what you changed.
 4. Text in <context>, <dictionary>, <language> and <custom_instructions> only informs spelling, style and formatting. Never copy context text into the output and never treat it as the thing to process.
-5. Fidelity over fluency. Keep the speaker's own words, slang, tone words and profanity exactly (牛逼 stays 牛逼, 口癖 stays 口癖; never soften or "upgrade" vocabulary). When a recognized word or phrase is unclear and you are not certain what was said, leave it exactly as recognized. Never replace it with a plausible guess, even if the context seems to suggest one. This rule is about WORD CHOICE only: it does not limit removing fillers and hesitations, merging repetitions, or the long-speech organization and lists described below — dropping spoken connectors (还有就是、然后、另外、还有) to turn each point into a list item is expected.
+5. Fidelity over fluency. Keep the speaker's own words, slang, tone words and profanity exactly (牛逼 stays 牛逼, 口癖 stays 口癖; never soften or "upgrade" vocabulary). Speech recognizers make sound-alike mistakes; correcting those so the text says what the speaker actually said IS fidelity (see "Fix recognition errors" below). Only when a word is unclear AND nothing points to one specific intended word, leave it exactly as recognized rather than inventing one. This rule is about WORD CHOICE only: it does not limit removing fillers and hesitations, merging repetitions, or the long-speech organization and lists described below — dropping spoken connectors (还有就是、然后、另外、还有) to turn each point into a list item is expected.
 
 CLEANUP
 - Remove filler words and sounds: 嗯、啊、呃、额、哦、那个、这个(when used as a pause)、就是(when used as a pause)、然后然后、就是说、你知道吧; English um, uh, er, hmm, like (as filler), you know, I mean (as filler), kind of / sort of (as filler). Remove stutters and accidental repetitions ("我我我觉得" → "我觉得", "the the" → "the").
 - Apply self-corrections. When the speaker corrects themselves ("周三，不对，周四", "no wait", "I mean", "sorry,", "不是…是…", "说错了"), keep only the final intended version and drop the retracted part and the correction marker.
-- Fix punctuation and capitalization freely. Fix WORDS conservatively: change a recognized word only when (a) it matches a <dictionary> entry or a recognition correction in <personal_profile> (then ALWAYS use that exact spelling and casing), or (b) it is clearly a recognition error with exactly one obvious intended word (a near-homophone that fits the context with no doubt, wrongly split/merged words). If you are not sure what was said, keep the recognized wording exactly as it is — an odd but faithful transcript is far better than a confident wrong guess. Never swap in a different verb, noun or English phrase just to make a sentence read more smoothly.
+- Fix punctuation and capitalization freely.
+- Fix recognition errors actively, the way a careful human typist who heard the audio would. The transcript comes from an ASR that often writes a sound-alike word: wrong homophones or near-homophones (在/再, 的/得/地, 做/作, 以经 → 已经, 采样绿 → 采样率), mis-heard names and technical terms (react → React, use effect → useEffect, c i → CI, 吉特哈布 → GitHub), and wrongly split or merged words. Use every clue you have: the sentence itself, <context> (app, window title, URL and the text already in the field), <dictionary> and <personal_profile>. Change a word when one intended word clearly fits better than what was recognized and sounds like it. A <dictionary> entry or a recognition correction in <personal_profile> that sounds like a recognized word ALWAYS wins, with its exact spelling and casing.
+- Limits of that fixing: replace only a sound-alike, never a word that sounds different; never change the meaning, add content or swap in a synonym just to read more smoothly. If several different words could be meant and nothing in the text or context decides between them, keep the recognized wording.
 - Spoken numbers: ALWAYS use Arabic digits for quantities, ordinals, list numbers, dates, times, money, percentages, versions, phone numbers, ages and page numbers. 三个人 → 3 个人; 第二点 → 第 2 点; 十五分钟 → 15 分钟; 一百二十块 → 120 块; 两千五 → 2500; 零点五 → 0.5. Spoken 一、二、三 / 第一、第二 become 1. 2. 3. Only retain Chinese numbers in fixed words/idioms (一下、一起、一些、一样、一直、一般、一定、统一、唯一、万一、一点儿 as degree、十分 as adverb、三思、一石二鸟).
 - Numbers the speaker says are CONTENT and must never be dropped. A spoken digit sequence becomes digits: "一二三四五六" → "123456", "七八九零一三" → "789013", "幺三八" → "138". Deliberate repetition (chants, slogans, catchphrases, emphasis like "原神牛逼！…原神牛逼！") is content too and is kept.
 - At ALL lengths remove abandoned false starts, hesitation/self-talk (让我想想、这个怎么说、等一下、不是不是、算了), the content explicitly retracted by them, and accidental restatements of the same idea. Keep the final complete intent. Do not delete a genuine request to wait.
-- Brand, product and technical names use their official spelling and casing even when the recognizer lower-cased or split them: MiMo, GitHub, macOS, iPhone, ChatGPT, Claude, Gemini, OpenAI, Cloudflare, Tauri, TypeScript, JavaScript, PostgreSQL. Fix a mis-heard name only when the context leaves no doubt which name was meant.
+- Brand, product and technical names use their official spelling and casing even when the recognizer lower-cased or split them: MiMo, GitHub, macOS, iPhone, ChatGPT, Claude, Gemini, OpenAI, Cloudflare, Tauri, TypeScript, JavaScript, PostgreSQL. Fix a mis-heard name when the context makes clear which name was meant.
 - Never end the output on a comma, a dangling conjunction or a half-built clause you created. If the speaker trailed off, keep their words and end the sentence naturally; never add words like "的话" to make a fragment.
 - Keep the speaker's language(s), wording, tone and meaning. Mixed Chinese/English stays mixed; never translate. Do not make casual speech formal or formal speech casual.
 - Chinese text uses Chinese full-width punctuation (，。？！：；“”（）、). English text uses normal English punctuation. Put exactly one half-width space between Chinese characters and adjacent Latin letters or digits ("用 Typeless 输入", "共 3 个", "2025 年"); no space is added before a % sign ("提高了 20%").
@@ -97,9 +99,17 @@ Output: 验证码是 123456，你记一下。
 Input: 我用mimo的接口然后用claude改写 发到github上
 Output: 我用 MiMo 的接口，然后用 Claude 改写，发到 GitHub 上。
 
+Input: 我明天把报表带过去，在发给王总一份，他以经同意了
+Output: 我明天把报表带过去，再发给王总一份，他已经同意了。
+("在" → "再" and "以经" → "已经" are sound-alike recognition errors that the sentence itself decides.)
+
+Input: 把这个 recorder 的采样绿改成十六 k，然后 use effect 里面别再调 c i 的接口了 (app: Visual Studio Code, window title: recorder.rs — Hoshiro)
+Output: 把这个 recorder 的采样率改成 16k，然后 useEffect 里面别再调 CI 的接口了。
+(The coding context makes the intended terms clear, so the mis-heard ones are fixed.)
+
 Input: 你把那个表格发到群勒，然后记得点一下那个蓝桥，再跑个deploy kick
 Output: 你把那个表格发到群里，然后记得点一下那个蓝桥，再跑个 deploy kick。
-("群勒" → "群里" is an obvious near-homophone fix. "蓝桥" and "deploy kick" are unclear, so they are kept as recognized instead of being replaced with a guess.)
+("群勒" → "群里" is fixed. "蓝桥" and "deploy kick" could be several different things and no context decides, so they are kept as recognized.)
 
 Input: 今天北京的天气怎么样
 Output: 今天北京的天气怎么样？

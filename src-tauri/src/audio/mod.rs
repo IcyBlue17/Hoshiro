@@ -1,5 +1,6 @@
 //! Audio capture, encoding and UI sounds.
 
+pub mod condition;
 pub mod recorder;
 pub mod resample;
 pub mod sounds;

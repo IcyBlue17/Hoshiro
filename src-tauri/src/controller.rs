@@ -27,6 +27,9 @@ use tokio::sync::mpsc::{self, UnboundedSender};
 const MAX_SESSION_SECS: u64 = 20 * 60;
 const WARN_SESSION_SECS: u64 = 19 * 60;
 const MIN_CHUNK_SAMPLES: usize = 1_600; // 100 ms
+/// Keep the mic open briefly after the key is released: people let go while still finishing the
+/// last syllable, and the audio device still holds a buffer that has not been delivered yet.
+const POST_ROLL: Duration = Duration::from_millis(250);
 
 #[derive(Debug)]
 pub enum Cmd {
@@ -580,6 +583,7 @@ impl Controller {
             b.elapsed_secs = 0.0;
         });
 
+        tokio::time::sleep(POST_ROLL).await;
         let stop = self.stop_recorder().await;
         self.release_session(&sess).await;
         pipeline::play(&self.app, Sound::Stop);

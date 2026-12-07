@@ -53,7 +53,9 @@ pub fn spawn_asr(
     tauri::async_runtime::spawn(async move {
         let _permit = ASR_SEMAPHORE.acquire().await.map_err(|e| anyhow::anyhow!("{e}"))?;
         let secs = samples.len() as f64 / TARGET_SAMPLE_RATE as f64;
-        let wav_bytes = tauri::async_runtime::spawn_blocking(move || wav::encode_wav(&samples, TARGET_SAMPLE_RATE))
+        let wav_bytes = tauri::async_runtime::spawn_blocking(move || {
+            wav::encode_wav(&crate::audio::condition::prepare_for_asr(&samples), TARGET_SAMPLE_RATE)
+        })
             .await
             .map_err(|e| anyhow::anyhow!("音频编码失败：{e}"))?;
         let t = Instant::now();
