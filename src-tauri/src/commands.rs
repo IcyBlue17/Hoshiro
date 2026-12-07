@@ -164,8 +164,11 @@ pub async fn stop_mic_test(state: State<'_, AppState>) -> CmdResult<()> {
 
 // ───────────────────────── shortcut capture ─────────────────────────
 
+// Both capture commands are synchronous on purpose: Tauri runs sync commands one after another in invoke
+// order, while async ones race. A quick record-then-cancel could otherwise run "stop" before "start" and
+// leave the engine capturing with nobody listening, which silently disables every shortcut.
 #[tauri::command]
-pub async fn start_shortcut_capture(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+pub fn start_shortcut_capture(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     let engine = state.engine.lock();
     let Some(engine) = engine.as_ref() else {
         #[cfg(target_os = "macos")]
@@ -181,7 +184,7 @@ pub async fn start_shortcut_capture(app: AppHandle, state: State<'_, AppState>) 
 }
 
 #[tauri::command]
-pub async fn stop_shortcut_capture(state: State<'_, AppState>) -> CmdResult<()> {
+pub fn stop_shortcut_capture(state: State<'_, AppState>) -> CmdResult<()> {
     if let Some(engine) = state.engine.lock().as_ref() {
         engine.0.stop_capture();
     }

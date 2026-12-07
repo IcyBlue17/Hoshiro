@@ -71,21 +71,47 @@ pub fn classify_device(name: &str) -> &'static str {
     }
 }
 
+/// The name a device is listed and saved under (`MicDevice::id`). On Linux that is the ALSA PCM id
+/// ("default", "pipewire", "pulse"): cpal's description there is a human label such as
+/// "PipeWire Sound Server". Elsewhere it is the human device name.
+pub(crate) fn device_name(d: &cpal::Device) -> Option<String> {
+    if cfg!(target_os = "linux") {
+        d.id().ok().map(|id| id.id().to_string())
+    } else {
+        d.description().ok().map(|desc| desc.name().to_string())
+    }
+}
+
+/// Pure: how well a device name matches a saved one. 3 = exact, 2 = case/space-insensitive,
+/// 1 = one is the other plus a suffix (Windows names changed from "Microphone" to the friendly
+/// "Microphone (Realtek(R) Audio)" between audio backends, so older saved choices still resolve).
+pub(crate) fn name_match(name: &str, wanted: &str) -> u8 {
+    let (n, w) = (name.trim(), wanted.trim());
+    if n == w {
+        3
+    } else if n.eq_ignore_ascii_case(w) {
+        2
+    } else if !w.is_empty() && (n.starts_with(&format!("{w} (")) || w.starts_with(&format!("{n} ("))) {
+        1
+    } else {
+        0
+    }
+}
+
 fn find_input_device(host: &cpal::Host, id: &str) -> Option<cpal::Device> {
-    let wanted = id.trim();
     let devices = host.devices().ok()?;
-    let mut fallback = None;
+    let mut best: Option<(u8, cpal::Device)> = None;
     for d in devices {
-        if let Ok(name) = d.name() {
-            if name == wanted {
-                return Some(d);
-            }
-            if fallback.is_none() && name.trim().eq_ignore_ascii_case(wanted) {
-                fallback = Some(d);
-            }
+        let Some(name) = device_name(&d) else { continue };
+        let score = name_match(&name, id);
+        if score == 3 {
+            return Some(d);
+        }
+        if score > 0 && best.as_ref().is_none_or(|(s, _)| score > *s) {
+            best = Some((score, d));
         }
     }
-    fallback
+    best.map(|(_, d)| d)
 }
 
 // ───────────────────────── Signal processing ─────────────────────────
@@ -278,7 +304,7 @@ impl Recorder {
 
     pub fn list_devices() -> Vec<MicDevice> {
         let host = cpal::default_host();
-        let default_name = host.default_input_device().and_then(|d| d.name().ok());
+        let default_name = host.default_input_device().and_then(|d| device_name(&d));
         let mut out: Vec<MicDevice> = Vec::new();
         let devices = match host.input_devices() {
             Ok(d) => d,
@@ -288,7 +314,7 @@ impl Recorder {
             }
         };
         for d in devices {
-            let Ok(name) = d.name() else { continue };
+            let Some(name) = device_name(&d) else { continue };
             // ALSA also lists every raw hw:/plughw:/dsnoop: node and resampler plugin; with PipeWire or
             // PulseAudio running, only the sound server's devices are usable choices (pick the actual
             // microphone in the system sound settings).
@@ -458,7 +484,7 @@ fn stream_thread_main(
 
     let mut last_err = String::new();
     for (device, _is_default) in candidates {
-        let name = device.name().unwrap_or_else(|_| "?".into());
+        let name = device_name(&device).unwrap_or_else(|| "?".into());
         match open_stream(&device, msg_tx.clone()) {
             Ok((stream, rate, channels, format)) => {
                 if let Err(e) = stream.play() {
@@ -486,7 +512,7 @@ fn open_stream(device: &cpal::Device, tx: Sender<Msg>) -> anyhow::Result<(cpal::
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.config();
     let channels = config.channels.max(1) as usize;
-    let rate = config.sample_rate.0;
+    let rate = config.sample_rate;
     let stream = match format {
         SampleFormat::F32 => build::<f32>(device, &config, channels, tx)?,
         SampleFormat::I16 => build::<i16>(device, &config, channels, tx)?,
@@ -495,6 +521,12 @@ fn open_stream(device: &cpal::Device, tx: Sender<Msg>) -> anyhow::Result<(cpal::
         SampleFormat::I8 => build::<i8>(device, &config, channels, tx)?,
         SampleFormat::U8 => build::<u8>(device, &config, channels, tx)?,
         SampleFormat::F64 => build::<f64>(device, &config, channels, tx)?,
+        // cpal 0.18 ranks I32 / I24 above I16 for the default config, so 24-bit interfaces now arrive here.
+        SampleFormat::I24 => build::<cpal::I24>(device, &config, channels, tx)?,
+        SampleFormat::U24 => build::<cpal::U24>(device, &config, channels, tx)?,
+        SampleFormat::U32 => build::<u32>(device, &config, channels, tx)?,
+        SampleFormat::I64 => build::<i64>(device, &config, channels, tx)?,
+        SampleFormat::U64 => build::<u64>(device, &config, channels, tx)?,
         other => anyhow::bail!("unsupported sample format {other:?}"),
     };
     Ok((stream, rate, channels, format))
@@ -507,7 +539,7 @@ where
 {
     let err_tx = tx.clone();
     let stream = device.build_input_stream(
-        config,
+        config.clone(),
         move |data: &[T], _| {
             let mono: Vec<f32> = if channels == 1 {
                 data.iter().map(|s| s.to_sample::<f32>()).collect()
@@ -530,6 +562,17 @@ where
 mod tests {
     use super::*;
     use std::f32::consts::PI;
+
+    #[test]
+    fn saved_mic_names_still_resolve() {
+        assert_eq!(name_match("Microphone (Realtek(R) Audio)", "Microphone (Realtek(R) Audio)"), 3);
+        assert_eq!(name_match("pipewire", " PipeWire "), 2);
+        // A name saved by the older audio backend vs. the friendly name reported now, and back.
+        assert_eq!(name_match("Microphone (Realtek(R) Audio)", "Microphone"), 1);
+        assert_eq!(name_match("Microphone", "Microphone (Realtek(R) Audio)"), 1);
+        assert_eq!(name_match("Microphone Array", "Microphone"), 0);
+        assert_eq!(name_match("default", ""), 0);
+    }
 
     #[derive(Default)]
     struct TestSink {

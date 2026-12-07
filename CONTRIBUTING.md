@@ -71,6 +71,8 @@ src-tauri/src/              后端（Rust）
 - **注入期间推迟修饰键松开**：模拟 `Ctrl+V` 的几毫秒内，用户物理松开的修饰键会被钩子暂存并在注入结束后补发，避免 `Ctrl+V` 变成单个 `v` 落进输入法。
 - **悬浮条的窗口样式归 tao 管**：tao 每次改变可见性 / 点击穿透都会重写整个窗口样式，所以显示、隐藏、点击穿透都走 Tauri API；`WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` 在 `WM_STYLECHANGING` 中强制补上。
 - **终端**：在终端里 `Ctrl+C` 是中断信号，读取选中文本的回退方案在终端中改用 `Ctrl+Insert`；PuTTY / mintty 等改用 `Shift+Insert` 粘贴。
+- **钩子保活**：Windows 会悄悄卸载超时的低级钩子。钩子线程以最高优先级运行并退出 EcoQoS 节能限速；每秒比对 `GetLastInputInfo` 与钩子最后看到的事件，有输入绕过钩子超过 1.5 秒就立刻重装（最多每 5 秒一次），空闲时每 30 秒也会重装一次。
+- **管理员窗口**：以管理员身份运行的窗口（任务管理器、管理员终端等）在前台时，Windows（UIPI）不会把按键交给未提权的 Hoshiro，快捷键和粘贴在这些窗口里都无效，除非 Hoshiro 也以管理员身份运行。日志会记录一次说明，不会误判为钩子失效。
 - **钩子诊断**：设置环境变量 `HOSHIRO_HOOK_TRACE=1` 后启动，日志会记录钩子收到的每个按键事件（不在钩子回调里写日志，不会拖慢输入）。
 - **需要真实桌面的测试**：`cargo test --lib -- --ignored` 会注入真实按键、读写剪贴板、短暂静音、读写凭据管理器，只应在本机交互式桌面上运行。
 
@@ -80,8 +82,14 @@ src-tauri/src/              后端（Rust）
 - **只能监听、不能拦截**：evdev 读不到「吞掉」按键的能力，所以默认快捷键只用修饰键；`Outcome::swallow` 在 Linux 上被忽略。
 - **注入前等用户松开修饰键**：所有键盘设备的修饰键状态会被合并，用户还按着 Super 时发 `Ctrl+V` 会变成 `Super+Ctrl+V`。`linux::wait_modifiers_released` 根据 evdev 看到的物理状态最多等 1.5 秒。
 - **Super / Alt 的松开会被“屏蔽”**：参与快捷键后在虚拟键盘上点一下 `F24`，GNOME 就不会把 Super 的松开当成单击打开活动概览。
+- **Wayland 剪贴板**：开启了 arboard 的 `wayland-data-control`。合成器支持 data-control（wlroots 系、KDE）时直接读写 Wayland 剪贴板，否则（GNOME、X11）用 X11 选区。原因是 XWayland 把 X11 选区同步给 Wayland 应用时依赖 X 窗口焦点，而悬浮条从不获取焦点。
+- **Wayland 活动窗口**：Hyprland、Sway、niri 通过各自的 IPC 拿到当前窗口（包括原生 Wayland 窗口），据此判断终端、记录应用上下文；GNOME / KDE 没有对应接口，只能看到 X11 窗口。
+- **白屏**：启动时总会设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`（AppImage 运行时会预先导出 `GDK_BACKEND=x11`，以前会因此跳过）。
+- **静音**：`pactl` 以 C locale 运行，中文系统下也能正确读到「是否静音」并在结束后恢复。
 - **XWayland**：`linux::prefer_x11_backend` 在 Wayland 会话里设置 `GDK_BACKEND=x11`，悬浮条才能定位、置顶并用 X 输入形状实现点击穿透；`_NET_ACTIVE_WINDOW` 只能看到 X 窗口。
 - **终端**：粘贴用 `Ctrl+Shift+V`，读取选中文本用 `Ctrl+Shift+C`；xterm 一族改用 `Shift+Insert` 与 PRIMARY 选区。
+- **CI**：PR 会跑 `ci.yml`（前端构建、三平台 `cargo test`、macOS 打包与签名检查），全部在 GitHub 托管机器上运行。
+- **macOS 签名与公证**：`.github/actions/macos-signing` 按可用的 secrets 选择签名方式：有 `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD`（Developer ID Application 证书）时用它签名并开启 Hardened Runtime + `entitlements.plist`；再有 `APPLE_API_KEY`（.p8 内容）/ `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` 时，tauri 公证并 staple `.app`，`.github/actions/macos-signing/notarize-dmg.sh` 再公证并 staple `.dmg`。没有 Developer ID 时退回旧的自签名证书 `MACOS_CERT_P12`，都没有（如 fork 的 PR）时用 ad-hoc 签名，构建照常进行。正式版要求必须完成公证。
 - **CI 构建镜像**：Linux 任务在 `ghcr.io/icyblue17/hoshiro-linux-build:22.04` 容器里编译（Ubuntu 22.04 / glibc 2.35 + Tauri 依赖 + Rust + Bun），镜像由 `.github/docker/linux-build.Dockerfile` 经 `linux-image.yml` 每周重建。容器里没有 FUSE，镜像设置了 `APPIMAGE_EXTRACT_AND_RUN=1`。仓库变量 `LINUX_RUNS_ON` 可把任务切到自建 runner（需装 Docker）。
 
 ## 测试与代码规范

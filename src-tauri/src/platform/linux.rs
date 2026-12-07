@@ -163,15 +163,17 @@ pub fn session_is_wayland() -> bool {
 /// Must run before GTK initializes. Under Wayland the app uses XWayland: a native Wayland client can neither
 /// position its windows nor keep them above others, which the floating bar needs. `HOSHIRO_WAYLAND=1` opts out.
 pub fn prefer_x11_backend() {
+    // WebKitGTK's DMA-BUF renderer shows blank windows on some GPU drivers (notably NVIDIA). This must not
+    // depend on the backend choice below: the AppImage runtime already exports GDK_BACKEND=x11, which used
+    // to skip this line entirely.
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     if std::env::var_os("GDK_BACKEND").is_some() || std::env::var("HOSHIRO_WAYLAND").is_ok_and(|v| v == "1") {
         return;
     }
     if session_is_wayland() && std::env::var_os("DISPLAY").is_some() {
         std::env::set_var("GDK_BACKEND", "x11");
-    }
-    // WebKitGTK's DMA-BUF renderer shows blank windows on some GPU drivers (notably NVIDIA).
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
 }
 
@@ -244,7 +246,19 @@ fn property(x: &X, window: u32, prop: u32, ty: u32) -> Option<x11rb::protocol::x
     x.conn.get_property(false, window, prop, ty, 0, 4096).ok()?.reply().ok().filter(|r| r.value_len > 0)
 }
 
+/// The focused window. Under Wayland the compositor is asked first where it has an IPC (Hyprland, Sway,
+/// niri): it also knows native Wayland windows, which XWayland's `_NET_ACTIVE_WINDOW` cannot see. GNOME and
+/// KDE have no such interface, so there only X11 windows are known.
 pub fn active_window() -> Option<ActiveWindow> {
+    if session_is_wayland() {
+        if let Some(w) = wayland_ipc::active_window() {
+            return Some(w);
+        }
+    }
+    x11_active_window()
+}
+
+fn x11_active_window() -> Option<ActiveWindow> {
     use x11rb::protocol::xproto::AtomEnum;
     let x = x11()?;
     let id = property(x, x.root, x.atoms.active, AtomEnum::WINDOW.into())?.value32()?.next()?;
@@ -262,6 +276,129 @@ pub fn active_window() -> Option<ActiveWindow> {
         .map(|r| String::from_utf8_lossy(&r.value).into_owned())
         .filter(|s| !s.is_empty());
     Some(ActiveWindow { pid, class, title })
+}
+
+// ───────────────────────── Wayland compositor IPC ─────────────────────────
+
+mod wayland_ipc {
+    //! Focused window from compositors that expose one over a Unix socket. Every query is bounded by a short
+    //! timeout: this runs on the paste / context path.
+    use super::ActiveWindow;
+    use serde_json::Value;
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    const TIMEOUT: Duration = Duration::from_millis(300);
+
+    fn connect(path: PathBuf) -> Option<UnixStream> {
+        let s = UnixStream::connect(path).ok()?;
+        s.set_read_timeout(Some(TIMEOUT)).ok()?;
+        s.set_write_timeout(Some(TIMEOUT)).ok()?;
+        Some(s)
+    }
+
+    fn non_empty(v: &Value) -> Option<String> {
+        v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    }
+
+    fn window(class: &Value, title: &Value, pid: &Value) -> Option<ActiveWindow> {
+        let w = ActiveWindow {
+            pid: pid.as_u64().filter(|p| *p > 0 && *p <= u32::MAX as u64).map(|p| p as u32),
+            class: non_empty(class),
+            title: non_empty(title),
+        };
+        (w.pid.is_some() || w.class.is_some()).then_some(w)
+    }
+
+    pub fn active_window() -> Option<ActiveWindow> {
+        if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            return hyprland();
+        }
+        if std::env::var_os("NIRI_SOCKET").is_some() {
+            return niri();
+        }
+        if std::env::var_os("SWAYSOCK").is_some() {
+            return sway();
+        }
+        None
+    }
+
+    fn hyprland() -> Option<ActiveWindow> {
+        let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+        let candidates = runtime
+            .map(|r| r.join("hypr").join(&sig).join(".socket.sock"))
+            .into_iter()
+            .chain(std::iter::once(PathBuf::from("/tmp/hypr").join(&sig).join(".socket.sock")));
+        for path in candidates {
+            let Some(mut s) = connect(path) else { continue };
+            s.write_all(b"j/activewindow").ok()?;
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            let v: Value = serde_json::from_slice(&buf).ok()?;
+            return parse_hyprland(&v);
+        }
+        None
+    }
+
+    pub(super) fn parse_hyprland(v: &Value) -> Option<ActiveWindow> {
+        window(&v["class"], &v["title"], &v["pid"])
+    }
+
+    fn niri() -> Option<ActiveWindow> {
+        let mut s = connect(PathBuf::from(std::env::var_os("NIRI_SOCKET")?))?;
+        s.write_all(b"\"FocusedWindow\"\n").ok()?;
+        let _ = s.shutdown(std::net::Shutdown::Write);
+        let mut line = String::new();
+        let _ = s.read_to_string(&mut line);
+        let v: Value = serde_json::from_str(line.lines().next()?).ok()?;
+        parse_niri(&v)
+    }
+
+    pub(super) fn parse_niri(v: &Value) -> Option<ActiveWindow> {
+        let w = &v["Ok"]["FocusedWindow"];
+        window(&w["app_id"], &w["title"], &w["pid"])
+    }
+
+    /// i3 / Sway IPC: "i3-ipc", u32 length, u32 type (native endian), payload.
+    fn sway() -> Option<ActiveWindow> {
+        const GET_TREE: u32 = 4;
+        let mut s = connect(PathBuf::from(std::env::var_os("SWAYSOCK")?))?;
+        let mut msg = b"i3-ipc".to_vec();
+        msg.extend_from_slice(&0u32.to_ne_bytes());
+        msg.extend_from_slice(&GET_TREE.to_ne_bytes());
+        s.write_all(&msg).ok()?;
+        let mut header = [0u8; 14];
+        s.read_exact(&mut header).ok()?;
+        if &header[..6] != b"i3-ipc" {
+            return None;
+        }
+        let len = u32::from_ne_bytes(header[6..10].try_into().ok()?) as usize;
+        if len > 64 * 1024 * 1024 {
+            return None;
+        }
+        let mut body = vec![0u8; len];
+        s.read_exact(&mut body).ok()?;
+        let tree: Value = serde_json::from_slice(&body).ok()?;
+        parse_sway(&tree)
+    }
+
+    pub(super) fn parse_sway(node: &Value) -> Option<ActiveWindow> {
+        if node["focused"].as_bool() == Some(true) && (node["pid"].is_u64() || node["app_id"].is_string()) {
+            let class = if node["app_id"].is_string() { &node["app_id"] } else { &node["window_properties"]["class"] };
+            return window(class, &node["name"], &node["pid"]);
+        }
+        for key in ["nodes", "floating_nodes"] {
+            if let Some(children) = node[key].as_array() {
+                if let Some(w) = children.iter().find_map(parse_sway) {
+                    return Some(w);
+                }
+            }
+        }
+        None
+    }
 }
 
 // ───────────────────────── processes ─────────────────────────
@@ -454,6 +591,29 @@ mod tests {
         assert_eq!(exec_basename("/usr/bin/code --unity-launch %F").as_deref(), Some("code"));
         assert_eq!(exec_basename("env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox %u").as_deref(), Some("firefox"));
         assert_eq!(exec_basename("\"/opt/My App/App\" %U").as_deref(), Some("app"));
+    }
+
+    #[test]
+    fn wayland_compositor_replies() {
+        use serde_json::json;
+        let h = wayland_ipc::parse_hyprland(&json!({"class": "kitty", "title": "~", "pid": 4242})).unwrap();
+        assert_eq!((h.class.as_deref(), h.pid), (Some("kitty"), Some(4242)));
+        assert!(wayland_ipc::parse_hyprland(&json!({})).is_none()); // nothing focused
+
+        let n = wayland_ipc::parse_niri(&json!({"Ok": {"FocusedWindow": {"app_id": "foot", "title": "sh", "pid": 7}}}))
+            .unwrap();
+        assert_eq!(n.app_id().as_deref(), Some("foot"));
+        assert!(wayland_ipc::parse_niri(&json!({"Ok": {"FocusedWindow": null}})).is_none());
+
+        let tree = json!({"focused": false, "nodes": [
+            {"focused": false, "nodes": [
+                {"focused": false, "app_id": "firefox", "pid": 1, "name": "a"},
+                {"focused": true, "app_id": null, "pid": 2, "name": "xterm",
+                 "window_properties": {"class": "XTerm"}}
+            ]}
+        ], "floating_nodes": []});
+        let w = wayland_ipc::parse_sway(&tree).unwrap();
+        assert_eq!((w.class.as_deref(), w.pid, w.title.as_deref()), (Some("XTerm"), Some(2), Some("xterm")));
     }
 
     #[test]

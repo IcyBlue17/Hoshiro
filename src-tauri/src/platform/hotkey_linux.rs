@@ -141,6 +141,11 @@ impl Shared {
 
     /// One key transition from a physical device.
     fn on_key(&self, code: u16, down: bool) {
+        if self.stop.load(Ordering::Acquire) {
+            // A reader of a stopped engine (restart, shutdown) must not touch the global modifier state
+            // that the engine replacing it already uses.
+            return;
+        }
         if let Some(bit) = modifier_bit(code) {
             if down {
                 PHYSICAL_MODS.fetch_or(bit, Ordering::AcqRel);

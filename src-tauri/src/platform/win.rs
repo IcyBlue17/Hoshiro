@@ -206,6 +206,52 @@ fn post_shortcut_inner(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> anyhow::Result
     send_inputs(&second)
 }
 
+/// Is the process elevated (administrator token)? None if it can't be inspected.
+pub fn process_elevated(pid: u32) -> Option<bool> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows::Win32::System::Threading::OpenProcessToken;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut token = HANDLE::default();
+        let opened = OpenProcessToken(process, TOKEN_QUERY, &mut token);
+        let _ = CloseHandle(process);
+        opened.ok()?;
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut len = 0u32;
+        let r = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut _ as *mut _),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        r.ok()?;
+        Some(elevation.TokenIsElevated != 0)
+    }
+}
+
+/// True if the foreground window belongs to an elevated process while we are not elevated. Windows (UIPI)
+/// then keeps that window's input away from our low-level hooks and SendInput: shortcuts and pasting
+/// cannot work there unless Hoshiro itself runs as administrator.
+pub fn foreground_out_of_reach() -> bool {
+    static SELF_ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SELF_ELEVATED.get_or_init(|| process_elevated(std::process::id()).unwrap_or(false)) {
+        return false;
+    }
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0.is_null() {
+        return false;
+    }
+    match window_pid(hwnd) {
+        0 => false,
+        // An elevated process can't even be opened for a token query by some setups: treat "can't tell"
+        // as reachable so the hook health check still re-installs on real failures.
+        pid => process_elevated(pid).unwrap_or(false),
+    }
+}
+
 /// Initialize COM (multithreaded apartment) on the current thread. Cheap after the first call.
 pub fn ensure_com() {
     thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
@@ -463,6 +509,11 @@ mod tests {
         let parent = parent_pid(me).expect("test runner has a parent");
         assert!(is_same_or_descendant(me, parent));
         assert!(!is_same_or_descendant(parent, me));
+    }
+
+    #[test]
+    fn our_own_elevation_is_readable() {
+        assert!(process_elevated(std::process::id()).is_some());
     }
 
     #[test]

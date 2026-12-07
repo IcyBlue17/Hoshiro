@@ -95,8 +95,8 @@ pub fn play(sound: Sound) {
     }
 }
 
-fn open_stream() -> Option<rodio::OutputStream> {
-    match rodio::OutputStreamBuilder::open_default_stream() {
+fn open_stream() -> Option<rodio::MixerDeviceSink> {
+    match rodio::DeviceSinkBuilder::open_default_sink() {
         Ok(mut s) => {
             s.log_on_drop(false);
             Some(s)
@@ -110,7 +110,7 @@ fn open_stream() -> Option<rodio::OutputStream> {
 
 fn player_thread(rx: mpsc::Receiver<Cmd>) {
     let mut bank = Bank::new();
-    let mut stream: Option<rodio::OutputStream> = None;
+    let mut stream: Option<rodio::MixerDeviceSink> = None;
     let mut last_used = Instant::now();
     loop {
         let cmd = if stream.is_some() {
@@ -138,7 +138,8 @@ fn player_thread(rx: mpsc::Receiver<Cmd>) {
                     stream = open_stream();
                 }
                 if let Some(s) = stream.as_ref() {
-                    s.mixer().add(SamplesBuffer::new(1, clip.rate, clip.samples.as_ref().clone()));
+                    let (Some(rate), Some(mono)) = (std::num::NonZeroU32::new(clip.rate), std::num::NonZeroU16::new(1)) else { continue };
+                    s.mixer().add(SamplesBuffer::new(mono, rate, clip.samples.as_ref().clone()));
                     last_used = Instant::now();
                 }
             }

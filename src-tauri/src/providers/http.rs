@@ -4,6 +4,11 @@ use once_cell::sync::Lazy;
 use std::time::Duration;
 
 pub static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    // reqwest is built without a bundled crypto backend: make sure rustls uses ring (already a dependency).
+    // ring stays the backend (aws-lc-rs would need cmake/NASM on every build machine); rustls 0.23.48
+    // deprecates it only for lacking post-quantum key exchange.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(60))

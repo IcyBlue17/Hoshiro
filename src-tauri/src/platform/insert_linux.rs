@@ -1,8 +1,11 @@
 //! Linux text insertion: the text goes through the clipboard and is pasted with a synthetic shortcut typed on
 //! our uinput virtual keyboard, then the previous clipboard comes back.
 //!
-//! The clipboard is the X11 CLIPBOARD selection (the app runs on XWayland under Wayland, and XWayland
-//! bridges it to native Wayland apps). Text we write for a paste is flagged so clipboard managers skip it.
+//! Under Wayland the clipboard goes through the data-control protocol where the compositor offers it (wlroots
+//! compositors, KDE): their XWayland bridge ties X11 selection changes to X window focus (KWin before Plasma 6.5
+//! could even write the old Wayland clipboard back over ours), and the bar never takes the focus, so a paste
+//! into a native Wayland app could deliver the previous clipboard. Elsewhere (GNOME, X11) it
+//! is the X11 CLIPBOARD selection. Text we write for a paste is flagged so clipboard managers skip it.
 //! Terminals paste with Ctrl+Shift+V (Ctrl+V types a literal ^V), the xterm family with Shift+Insert.
 
 use crate::platform::linux::{self, KEY_C, KEY_INSERT, KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V};
@@ -16,7 +19,7 @@ const RESTORE_DELAY: Duration = Duration::from_millis(500);
 /// Wait at most this long for the user to release the shortcut's modifiers before typing ours.
 const MODIFIER_WAIT: Duration = Duration::from_millis(1500);
 
-/// Kept for the whole run: on X11 the owner of a selection has to keep serving it.
+/// Kept for the whole run: the owner of a selection has to keep serving it.
 static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 
 fn with_clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> anyhow::Result<T> {

@@ -1,0 +1,116 @@
+name: macOS signing
+description: >
+  选择 macOS 签名方式并配置环境变量，供随后的 `tauri build` 使用：
+  有 Developer ID 证书（APPLE_CERTIFICATE）时用它签名，Hardened Runtime + entitlements，
+  再有 App Store Connect API Key 时公证并 staple；否则退回旧的自签名证书（MACOS_CERT_P12）；
+  两者都没有（例如来自 fork 的 PR 拿不到 secrets）时用 ad-hoc 签名，构建照常进行。
+
+inputs:
+  apple-certificate:
+    description: Developer ID Application 证书（.p12 的 base64）
+    required: false
+  apple-certificate-password:
+    required: false
+  apple-api-key:
+    description: App Store Connect API Key（.p8 文件内容）
+    required: false
+  apple-api-key-id:
+    required: false
+  apple-api-issuer:
+    required: false
+  apple-team-id:
+    required: false
+  self-signed-p12:
+    description: 旧的自签名证书（.p12 的 base64），没有 Developer ID 时使用
+    required: false
+  self-signed-password:
+    required: false
+  notarize:
+    description: 是否公证（PR 构建只签名、不公证）
+    required: false
+    default: "true"
+
+outputs:
+  mode:
+    description: developer-id | self-signed | adhoc
+    value: ${{ steps.setup.outputs.mode }}
+  identity:
+    value: ${{ steps.setup.outputs.identity }}
+  notarized:
+    description: "true 表示 tauri 会公证并 staple .app"
+    value: ${{ steps.setup.outputs.notarized }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        APPLE_CERTIFICATE: ${{ inputs.apple-certificate }}
+        APPLE_CERTIFICATE_PASSWORD: ${{ inputs.apple-certificate-password }}
+        APPLE_API_KEY_CONTENT: ${{ inputs.apple-api-key }}
+        APPLE_API_KEY_ID: ${{ inputs.apple-api-key-id }}
+        APPLE_API_ISSUER: ${{ inputs.apple-api-issuer }}
+        APPLE_TEAM_ID: ${{ inputs.apple-team-id }}
+        SELF_SIGNED_P12: ${{ inputs.self-signed-p12 }}
+        SELF_SIGNED_PASSWORD: ${{ inputs.self-signed-password }}
+        NOTARIZE: ${{ inputs.notarize }}
+      run: |
+        set -euo pipefail
+
+        # 把 .p12 导入一个临时钥匙串，打印其中第一个匹配 $3 的代码签名身份
+        import_identity() {
+          local p12_b64="$1" password="$2" pattern="$3"
+          local kc="$RUNNER_TEMP/signing.keychain-db" kcpw
+          kcpw="$(openssl rand -hex 16)"
+          printf '%s' "$p12_b64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kcpw" "$kc" >&2
+          security set-keychain-settings -lut 21600 "$kc" >&2
+          security unlock-keychain -p "$kcpw" "$kc" >&2
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$password" -T /usr/bin/codesign -T /usr/bin/security >&2
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security find-identity -v -p codesigning "$kc" | grep -F "$pattern" | head -1 | sed -E 's/^[^"]*"(.*)"[^"]*$/\1/'
+        }
+
+        mode=adhoc identity="-" notarized=false
+        if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ]; then
+          identity="$(import_identity "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "Developer ID Application")"
+          if [ -z "$identity" ]; then echo "::error::APPLE_CERTIFICATE 里没有 Developer ID Application 身份"; exit 1; fi
+          if [ -n "$APPLE_TEAM_ID" ] && [[ "$identity" != *"($APPLE_TEAM_ID)"* ]]; then
+            echo "::error::证书身份 \"$identity\" 与 APPLE_TEAM_ID ($APPLE_TEAM_ID) 不一致"; exit 1
+          fi
+          mode=developer-id
+          if [ "$NOTARIZE" = "true" ]; then
+            if [ -n "$APPLE_API_KEY_CONTENT" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; then
+              key="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+              printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$key"
+              chmod 600 "$key"
+              # tauri 的约定：APPLE_API_KEY 是 Key ID，私钥文件放在 APPLE_API_KEY_PATH
+              {
+                echo "APPLE_API_KEY=$APPLE_API_KEY_ID"
+                echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+                echo "APPLE_API_KEY_PATH=$key"
+              } >> "$GITHUB_ENV"
+              notarized=true
+            else
+              echo "::warning::缺少 APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER，只签名不公证"
+            fi
+          fi
+        elif [ -n "$SELF_SIGNED_P12" ]; then
+          identity="$(import_identity "$SELF_SIGNED_P12" "$SELF_SIGNED_PASSWORD" "Hoshiro Self-Signed")"
+          if [ -z "$identity" ]; then identity="Hoshiro Self-Signed"; fi
+          mode=self-signed
+          echo "::warning::没有 Developer ID 证书，使用自签名证书（不会公证）"
+        else
+          echo "::warning::拿不到签名证书（例如来自 fork 的 PR），使用 ad-hoc 签名"
+        fi
+
+        echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+        {
+          echo "mode=$mode"
+          echo "identity=$identity"
+          echo "notarized=$notarized"
+        } >> "$GITHUB_OUTPUT"
+        echo "macOS 签名：${mode}（${identity}），公证：$notarized"
