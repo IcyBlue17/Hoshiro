@@ -1,6 +1,6 @@
 name: CI
 
-# PR 与手动触发：前端类型检查 + 构建，三个平台的 Rust 单元测试，以及 macOS app 的打包与签名检查。
+# PR 与手动触发：前端类型检查 + 构建，三个平台的 Rust 单元测试与 clippy，以及 macOS app 的打包与签名检查。
 # 全部跑在 GitHub 托管机器上（来自 fork 的 PR 不应进入自建 runner）。拿不到签名 secrets 时 macOS 自动改用 ad-hoc 签名。
 on:
   pull_request:
@@ -51,6 +51,8 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
@@ -60,6 +62,8 @@ jobs:
       - run: mkdir -p dist
         shell: bash
       - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+      # 每个平台各自的 cfg 代码只在本平台编译，所以 clippy 在三个平台都跑
+      - run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
   macos-bundle:
     name: macos-bundle
