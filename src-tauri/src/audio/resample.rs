@@ -26,11 +26,7 @@ fn sinc(x: f64) -> f64 {
 impl Resampler {
     pub fn new(in_rate: u32, out_rate: u32) -> Self {
         let passthrough = in_rate == out_rate || in_rate == 0 || out_rate == 0;
-        let step = if passthrough {
-            1.0
-        } else {
-            in_rate as f64 / out_rate as f64
-        };
+        let step = if passthrough { 1.0 } else { in_rate as f64 / out_rate as f64 };
         let scale = (out_rate as f64 / in_rate.max(1) as f64).min(1.0) * CUTOFF;
         let half = (ZEROS / scale).ceil() as usize;
         let n = half * TABLE_RES + 2;
@@ -43,14 +39,7 @@ impl Resampler {
         }
         let mut buf = Vec::new();
         buf.resize(half, 0.0);
-        Self {
-            passthrough,
-            step,
-            half,
-            table,
-            buf,
-            pos: half as f64,
-        }
+        Self { passthrough, step, half, table, buf, pos: half as f64 }
     }
 
     fn weight(&self, x: f64) -> f32 {

@@ -32,14 +32,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         }
         for d in &devices {
             let checked = current.as_deref() == Some(d.id.as_str());
-            let item = CheckMenuItem::with_id(
-                app,
-                format!("tray:mic:id:{}", d.id),
-                &d.name,
-                true,
-                checked,
-                None::<&str>,
-            )?;
+            let item =
+                CheckMenuItem::with_id(app, format!("tray:mic:id:{}", d.id), &d.name, true, checked, None::<&str>)?;
             b = b.item(&item);
         }
         b.build()?
@@ -59,12 +53,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let ver = MenuItem::with_id(app, "tray:version", format!("版本 {version}"), false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray:quit", "退出 Hoshiro", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    Menu::with_items(
-        app,
-        &[
-            &home, &history, &dict, &mic_menu, &paste, &settings, &sep, &ver, &upd, &quit,
-        ],
-    )
+    Menu::with_items(app, &[&home, &history, &dict, &mic_menu, &paste, &settings, &sep, &ver, &upd, &quit])
 }
 
 /// The tray glyph is black on transparent: a template image on macOS (the menu bar recolors it). Windows and
@@ -113,10 +102,7 @@ fn light_taskbar() -> bool {
     }
     let scheme = dirs::config_dir()
         .and_then(|d| std::fs::read_to_string(d.join("kdeglobals")).ok())
-        .and_then(|s| {
-            s.lines()
-                .find_map(|l| l.strip_prefix("ColorScheme=").map(str::to_string))
-        })
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("ColorScheme=").map(str::to_string)))
         .unwrap_or_default();
     !scheme.to_ascii_lowercase().contains("dark")
 }

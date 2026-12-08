@@ -92,15 +92,10 @@ impl Shared {
     fn mask_held_alt_super(&self) {
         let held = PHYSICAL_MODS.load(Ordering::Acquire);
         let alt_super = held
-            & [
-                linux::KEY_LEFTALT,
-                linux::KEY_RIGHTALT,
-                linux::KEY_LEFTMETA,
-                linux::KEY_RIGHTMETA,
-            ]
-            .iter()
-            .filter_map(|c| modifier_bit(*c))
-            .fold(0, |a, b| a | b);
+            & [linux::KEY_LEFTALT, linux::KEY_RIGHTALT, linux::KEY_LEFTMETA, linux::KEY_RIGHTMETA]
+                .iter()
+                .filter_map(|c| modifier_bit(*c))
+                .fold(0, |a, b| a | b);
         let fresh = alt_super & !self.masked.load(Ordering::Acquire);
         if fresh != 0 {
             self.masked.fetch_or(fresh, Ordering::AcqRel);
@@ -188,14 +183,10 @@ fn open_device(path: &Path) -> Opened {
     if dev.name() == Some(VIRTUAL_KEYBOARD_NAME) {
         return Opened::Ignored;
     }
-    let Some(keys) = dev.supported_keys() else {
-        return Opened::Ignored;
-    };
+    let Some(keys) = dev.supported_keys() else { return Opened::Ignored };
     let has = |c: u16| keys.contains(evdev::KeyCode::new(c));
     let keyboard = has(KEY_A) && has(KEY_SPACE);
-    let mouse = [BTN_MIDDLE, BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK]
-        .into_iter()
-        .any(has);
+    let mouse = [BTN_MIDDLE, BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK].into_iter().any(has);
     if keyboard || mouse {
         Opened::Device(Box::new(dev))
     } else {
@@ -208,11 +199,7 @@ fn event_nodes() -> Vec<PathBuf> {
         .map(|rd| {
             rd.flatten()
                 .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|n| n.starts_with("event"))
-                })
+                .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("event")))
                 .collect()
         })
         .unwrap_or_default();
@@ -235,9 +222,8 @@ fn scan(shared: &Arc<Shared>) -> (usize, usize) {
                 shared.readers.fetch_add(1, Ordering::AcqRel);
                 let s = shared.clone();
                 let p = path.clone();
-                let spawned = std::thread::Builder::new()
-                    .name("hoshiro-evdev".into())
-                    .spawn(move || reader_main(s, p, *dev));
+                let spawned =
+                    std::thread::Builder::new().name("hoshiro-evdev".into()).spawn(move || reader_main(s, p, *dev));
                 match spawned {
                     Ok(_) => {
                         log::info!("listening to {} ({name})", path.display());
@@ -265,11 +251,7 @@ fn reader_main(shared: Arc<Shared>, path: PathBuf, mut dev: evdev::Device) {
     }
     let mut held: Vec<u16> = Vec::new();
     'outer: while !shared.stop.load(Ordering::Acquire) {
-        let mut pfd = libc::pollfd {
-            fd,
-            events: libc::POLLIN,
-            revents: 0,
-        };
+        let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
         let r = unsafe { libc::poll(&mut pfd, 1, POLL_MS) };
         if r < 0 {
             if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
@@ -309,11 +291,8 @@ fn reader_main(shared: Arc<Shared>, path: PathBuf, mut dev: evdev::Device) {
                 (EV_SYN, _) if code == SYN_DROPPED => {
                     // The kernel buffer overflowed: compare our view with the device's key state.
                     if let Ok(state) = dev.get_key_state() {
-                        let gone: Vec<u16> = held
-                            .iter()
-                            .copied()
-                            .filter(|c| !state.contains(evdev::KeyCode::new(*c)))
-                            .collect();
+                        let gone: Vec<u16> =
+                            held.iter().copied().filter(|c| !state.contains(evdev::KeyCode::new(*c))).collect();
                         for c in gone {
                             held.retain(|h| *h != c);
                             shared.on_key(c, false);
@@ -530,13 +509,7 @@ mod live_tests {
         key(&mut kb, linux::KEY_LEFTMETA, false);
         key(&mut kb, linux::KEY_LEFTCTRL, false);
         let second = rx.recv_timeout(Duration::from_secs(2));
-        assert_eq!(
-            first,
-            Ok(HotkeyAction::Start {
-                mode: crate::types::Mode::Dictation,
-                locked: false
-            })
-        );
+        assert_eq!(first, Ok(HotkeyAction::Start { mode: crate::types::Mode::Dictation, locked: false }));
         assert_eq!(second, Ok(HotkeyAction::Finish));
         drop(d);
     }

@@ -92,12 +92,7 @@ pub fn detect_correction(inserted: &str, field: &str) -> Option<String> {
 
     let p = ins.iter().zip(region.iter()).take_while(|(a, b)| a == b).count();
     let (ins_rest, reg_rest) = (&ins[p..], &region[p..]);
-    let s = ins_rest
-        .iter()
-        .rev()
-        .zip(reg_rest.iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
+    let s = ins_rest.iter().rev().zip(reg_rest.iter().rev()).take_while(|(a, b)| a == b).count();
     let old_mid = &ins_rest[..ins_rest.len() - s];
     let new_mid = &reg_rest[..reg_rest.len() - s];
     if old_mid.is_empty() && new_mid.is_empty() {
@@ -154,11 +149,8 @@ mod tests {
     #[test]
     fn anchored_edits_do_not_capture_unrelated_fields() {
         assert_eq!(
-            edited_region(
-                "请把今天安排的三项任务做完之后发给我",
-                "前文。请把今天安排的两项任务做完之后发给我。后文"
-            )
-            .as_deref(),
+            edited_region("请把今天安排的三项任务做完之后发给我", "前文。请把今天安排的两项任务做完之后发给我。后文")
+                .as_deref(),
             Some("请把今天安排的两项任务做完之后发给我")
         );
         assert!(edited_region("please open the dashboard now", "unrelated field").is_none());
@@ -171,10 +163,7 @@ mod tests {
 
     #[test]
     fn single_token_fix() {
-        let r = detect_correction(
-            "I use Hoshira to dictate every day",
-            "I use Hoshiro to dictate every day",
-        );
+        let r = detect_correction("I use Hoshira to dictate every day", "I use Hoshiro to dictate every day");
         assert_eq!(r.as_deref(), Some("Hoshiro"));
     }
 

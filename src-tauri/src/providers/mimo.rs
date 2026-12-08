@@ -34,11 +34,7 @@ pub async fn transcribe(cfg: &MimoAsrConfig, wav: Vec<u8>, language: &str) -> an
         return Ok(String::new());
     }
     let url = format!("{}/chat/completions", trim_base(&cfg.base_url));
-    let model = if cfg.model.trim().is_empty() {
-        "mimo-v2.5-asr"
-    } else {
-        cfg.model.trim()
-    };
+    let model = if cfg.model.trim().is_empty() { "mimo-v2.5-asr" } else { cfg.model.trim() };
 
     let audio_secs = (wav.len().saturating_sub(44)) as f64 / 32000.0;
     let encoded = tokio::task::spawn_blocking(move || base64::engine::general_purpose::STANDARD.encode(&wav))
@@ -102,11 +98,9 @@ async fn send_once(url: &str, key: &str, body: &[u8], model: &str, audio_secs: f
 fn extract_content(v: &serde_json::Value) -> String {
     match v.pointer("/choices/0/message/content") {
         Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Array(parts)) => parts
-            .iter()
-            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
-            .collect::<Vec<_>>()
-            .join(""),
+        Some(serde_json::Value::Array(parts)) => {
+            parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("")
+        }
         _ => String::new(),
     }
 }
@@ -115,10 +109,7 @@ fn extract_content(v: &serde_json::Value) -> String {
 pub fn clean_transcript(raw: &str) -> String {
     let mut s = raw.trim().to_string();
     if s.starts_with("```") {
-        s = s
-            .trim_start_matches('`')
-            .trim_start_matches(|c: char| c.is_ascii_alphabetic())
-            .to_string();
+        s = s.trim_start_matches('`').trim_start_matches(|c: char| c.is_ascii_alphabetic()).to_string();
         s = s.trim_end().trim_end_matches('`').trim().to_string();
     }
     // Leading/trailing XML-ish tags such as <transcript>…</transcript> or <|zh|>.
@@ -153,14 +144,7 @@ pub fn clean_transcript(raw: &str) -> String {
 
 pub(crate) fn strip_wrapping_quotes(s: &str) -> String {
     let t = s.trim();
-    const PAIRS: [(char, char); 6] = [
-        ('"', '"'),
-        ('“', '”'),
-        ('「', '」'),
-        ('『', '』'),
-        ('\'', '\''),
-        ('‘', '’'),
-    ];
+    const PAIRS: [(char, char); 6] = [('"', '"'), ('“', '”'), ('「', '」'), ('『', '』'), ('\'', '\''), ('‘', '’')];
     let mut chars = t.chars();
     if let (Some(first), Some(last)) = (chars.next(), t.chars().last()) {
         for (open, close) in PAIRS {
@@ -190,16 +174,8 @@ pub async fn test_asr(cfg: &MimoAsrConfig) -> TestResult {
     let result = transcribe(cfg, wav, "auto").await;
     let latency_ms = start.elapsed().as_millis() as u64;
     match result {
-        Ok(_) => TestResult {
-            ok: true,
-            message: format!("连接成功（{latency_ms} ms）"),
-            latency_ms,
-        },
-        Err(e) => TestResult {
-            ok: false,
-            message: e.to_string(),
-            latency_ms,
-        },
+        Ok(_) => TestResult { ok: true, message: format!("连接成功（{latency_ms} ms）"), latency_ms },
+        Err(e) => TestResult { ok: false, message: e.to_string(), latency_ms },
     }
 }
 
@@ -249,26 +225,17 @@ mod tests {
     async fn rejects_missing_key_and_empty_audio() {
         let cfg = MimoAsrConfig::default();
         assert!(transcribe(&cfg, vec![0; 100], "zh").await.is_err());
-        let cfg = MimoAsrConfig {
-            api_key: "k".into(),
-            ..Default::default()
-        };
+        let cfg = MimoAsrConfig { api_key: "k".into(), ..Default::default() };
         assert_eq!(transcribe(&cfg, vec![], "zh").await.unwrap(), "");
     }
 
     #[tokio::test]
     async fn retries_5xx_once_and_sends_expected_request() {
         use crate::providers::http::testserver::serve;
-        let (base, seen) = serve(vec![
-            (503, "{}"),
-            (200, r#"{"choices":[{"message":{"content":" \"你好，世界\" "}}]}"#),
-        ])
-        .await;
-        let cfg = MimoAsrConfig {
-            api_key: "sk-test".into(),
-            base_url: format!("{base}/v1/"),
-            model: "mimo-v2.5-asr".into(),
-        };
+        let (base, seen) =
+            serve(vec![(503, "{}"), (200, r#"{"choices":[{"message":{"content":" \"你好，世界\" "}}]}"#)]).await;
+        let cfg =
+            MimoAsrConfig { api_key: "sk-test".into(), base_url: format!("{base}/v1/"), model: "mimo-v2.5-asr".into() };
         let wav = crate::audio::wav::encode_wav(&[1000i16; 1600], 16_000);
         let text = transcribe(&cfg, wav, "zh").await.unwrap();
         assert_eq!(text, "你好，世界");
@@ -287,11 +254,7 @@ mod tests {
     async fn maps_401_without_retry() {
         use crate::providers::http::testserver::serve;
         let (base, seen) = serve(vec![(401, r#"{"error":{"message":"bad key"}}"#)]).await;
-        let cfg = MimoAsrConfig {
-            api_key: "bad".into(),
-            base_url: base,
-            model: String::new(),
-        };
+        let cfg = MimoAsrConfig { api_key: "bad".into(), base_url: base, model: String::new() };
         let r = test_asr(&cfg).await;
         assert!(!r.ok);
         assert_eq!(r.message, "MiMo API Key 无效：bad key");
@@ -300,14 +263,8 @@ mod tests {
 
     #[tokio::test]
     async fn network_error_is_chinese() {
-        let cfg = MimoAsrConfig {
-            api_key: "k".into(),
-            base_url: "http://127.0.0.1:1".into(),
-            model: String::new(),
-        };
-        let err = transcribe(&cfg, crate::audio::wav::encode_wav(&[5i16; 800], 16_000), "auto")
-            .await
-            .unwrap_err();
+        let cfg = MimoAsrConfig { api_key: "k".into(), base_url: "http://127.0.0.1:1".into(), model: String::new() };
+        let err = transcribe(&cfg, crate::audio::wav::encode_wav(&[5i16; 800], 16_000), "auto").await.unwrap_err();
         assert_eq!(err.to_string(), "网络连接失败");
     }
 }

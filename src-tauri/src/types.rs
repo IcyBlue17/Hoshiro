@@ -99,11 +99,7 @@ pub struct MimoAsrConfig {
 
 impl Default for MimoAsrConfig {
     fn default() -> Self {
-        Self {
-            api_key: String::new(),
-            base_url: "https://api.xiaomimimo.com/v1".into(),
-            model: "mimo-v2.5-asr".into(),
-        }
+        Self { api_key: String::new(), base_url: "https://api.xiaomimimo.com/v1".into(), model: "mimo-v2.5-asr".into() }
     }
 }
 
@@ -737,11 +733,7 @@ pub struct CloudflareAsrConfig {
 }
 impl Default for CloudflareAsrConfig {
     fn default() -> Self {
-        Self {
-            account_id: String::new(),
-            api_key: String::new(),
-            model: "@cf/openai/whisper-large-v3-turbo".into(),
-        }
+        Self { account_id: String::new(), api_key: String::new(), model: "@cf/openai/whisper-large-v3-turbo".into() }
     }
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -752,10 +744,7 @@ pub struct AzureAsrConfig {
 }
 impl Default for AzureAsrConfig {
     fn default() -> Self {
-        Self {
-            api_key: String::new(),
-            region: "eastasia".into(),
-        }
+        Self { api_key: String::new(), region: "eastasia".into() }
     }
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -786,10 +775,7 @@ impl GoogleAsrConfig {
             return Some(explicit.to_string());
         }
         let json: serde_json::Value = serde_json::from_str(&self.service_account_json).ok()?;
-        json.get("project_id")?
-            .as_str()
-            .map(str::to_string)
-            .filter(|p| !p.is_empty())
+        json.get("project_id")?.as_str().map(str::to_string).filter(|p| !p.is_empty())
     }
 }
 impl AsrConfig {

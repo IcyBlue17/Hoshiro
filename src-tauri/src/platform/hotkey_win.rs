@@ -203,13 +203,7 @@ impl Shared {
                 }
                 self.mark_held_alt_win(&held);
             }
-            (
-                o.actions,
-                o.swallow && regular,
-                before,
-                m.next_deadline(),
-                !m.held_keys().is_empty(),
-            )
+            (o.actions, o.swallow && regular, before, m.next_deadline(), !m.held_keys().is_empty())
         };
         if !actions.is_empty() {
             self.send(Msg::Actions(actions));
@@ -357,17 +351,7 @@ impl Shared {
             let mut m = self.machine.lock();
             for k in released {
                 log::debug!("hotkey resync: {k} is no longer down");
-                actions.extend(
-                    m.handle(
-                        KeyEvent {
-                            key: k,
-                            down: false,
-                            t_ms: now,
-                        },
-                        phase,
-                    )
-                    .actions,
-                );
+                actions.extend(m.handle(KeyEvent { key: k, down: false, t_ms: now }, phase).actions);
             }
         }
         if !actions.is_empty() {
@@ -433,10 +417,7 @@ fn hooks_look_dead(now: u32, last_input: u32, last_hook: u32) -> bool {
 }
 
 fn last_input_time() -> Option<u32> {
-    let mut info = LASTINPUTINFO {
-        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
-        dwTime: 0,
-    };
+    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
 }
 
@@ -557,10 +538,7 @@ impl Driver {
         }
 
         log::info!("hotkey engine started (low-level hooks)");
-        Ok(Self {
-            shared,
-            hook_thread: Some(hook_thread),
-        })
+        Ok(Self { shared, hook_thread: Some(hook_thread) })
     }
 
     pub fn update_bindings(&self, bindings: ShortcutBindings) {
@@ -681,9 +659,7 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
             }
             WM_TIMER if health_timer != 0 && msg.wParam.0 == health_timer => {
                 // Only judge with the mouse hook in place: without it, mouse moves never reach a hook.
-                let (Some(input), true) = (last_input_time(), hooks.mouse.is_some()) else {
-                    continue;
-                };
+                let (Some(input), true) = (last_input_time(), hooks.mouse.is_some()) else { continue };
                 let now = unsafe { GetTickCount() };
                 if !hooks_look_dead(now, input, LAST_HOOK_TIME.load(Ordering::Relaxed)) {
                     continue;
@@ -715,10 +691,7 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
                 shared.resync(true);
                 let idle = shared.machine.lock().held_keys().is_empty()
                     && !shared.capturing.load(Ordering::Acquire)
-                    && shared
-                        .now_ms()
-                        .saturating_sub(shared.last_event_ms.load(Ordering::Relaxed))
-                        > 5_000;
+                    && shared.now_ms().saturating_sub(shared.last_event_ms.load(Ordering::Relaxed)) > 5_000;
                 if idle {
                     reinstall(&mut hooks, "periodic");
                     last_reinstall = Instant::now();
@@ -859,13 +832,7 @@ mod live_tests {
         press(VK_LWIN.0, true);
         press(VK_LCONTROL.0, true);
         let second = rx.recv_timeout(Duration::from_secs(2));
-        assert_eq!(
-            first,
-            Ok(HotkeyAction::Start {
-                mode: crate::types::Mode::Dictation,
-                locked: false
-            })
-        );
+        assert_eq!(first, Ok(HotkeyAction::Start { mode: crate::types::Mode::Dictation, locked: false }));
         assert_eq!(second, Ok(HotkeyAction::Finish));
         drop(d);
     }

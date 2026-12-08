@@ -136,10 +136,7 @@ pub fn open_settings(kind: PermissionKind) {
 pub fn open_keyboard_settings() {
     #[cfg(target_os = "linux")]
     {
-        linux_open_panel(&[
-            ("gnome-control-center", &["keyboard"]),
-            ("systemsettings", &["kcm_keys"]),
-        ]);
+        linux_open_panel(&[("gnome-control-center", &["keyboard"]), ("systemsettings", &["kcm_keys"])]);
     }
     #[cfg(not(target_os = "linux"))]
     open_url(KEYBOARD_SETTINGS_URL);
@@ -226,10 +223,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_settings_urls() {
-        assert_eq!(
-            settings_url(PermissionKind::Microphone),
-            "ms-settings:privacy-microphone"
-        );
+        assert_eq!(settings_url(PermissionKind::Microphone), "ms-settings:privacy-microphone");
         let p = check();
         assert_eq!(p.accessibility, PermissionState::Granted);
         assert_eq!(p.input_monitoring, PermissionState::Granted);

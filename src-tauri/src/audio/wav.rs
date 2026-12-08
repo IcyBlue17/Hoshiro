@@ -6,12 +6,8 @@ use std::io::Cursor;
 
 /// Encode 16-bit mono PCM to a WAV byte buffer.
 pub fn encode_wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
+    let spec =
+        hound::WavSpec { channels: 1, sample_rate, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
     let mut cursor = Cursor::new(Vec::with_capacity(44 + samples.len() * 2));
     let result = (|| -> Result<(), hound::Error> {
         let mut writer = hound::WavWriter::new(&mut cursor, spec)?;
@@ -38,19 +34,13 @@ pub fn decode_wav_mono_f32(bytes: &[u8]) -> anyhow::Result<(Vec<f32>, u32)> {
         hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
         hound::SampleFormat::Int => {
             let scale = 1.0 / (1u64 << (spec.bits_per_sample.clamp(1, 32) - 1)) as f32;
-            reader
-                .samples::<i32>()
-                .map(|s| s.map(|v| v as f32 * scale))
-                .collect::<Result<_, _>>()?
+            reader.samples::<i32>().map(|s| s.map(|v| v as f32 * scale)).collect::<Result<_, _>>()?
         }
     };
     let mono = if channels == 1 {
         interleaved
     } else {
-        interleaved
-            .chunks(channels)
-            .map(|f| f.iter().sum::<f32>() / channels as f32)
-            .collect()
+        interleaved.chunks(channels).map(|f| f.iter().sum::<f32>() / channels as f32).collect()
     };
     Ok((mono, spec.sample_rate))
 }
@@ -68,9 +58,7 @@ mod tests {
 
     #[test]
     fn round_trip_16k() {
-        let samples: Vec<i16> = (0..16_000)
-            .map(|n| ((n as f32 * 0.05).sin() * 12_000.0) as i16)
-            .collect();
+        let samples: Vec<i16> = (0..16_000).map(|n| ((n as f32 * 0.05).sin() * 12_000.0) as i16).collect();
         let bytes = encode_wav(&samples, 16_000);
         assert_eq!(&bytes[..4], b"RIFF");
         let back = decode_wav_16k_mono(&bytes).unwrap();

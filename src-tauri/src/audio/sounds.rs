@@ -59,18 +59,11 @@ fn load_bank(dir: &Path) -> Bank {
     let mut bank = Bank::new();
     for sound in Sound::ALL {
         let path = dir.join(sound.file_name());
-        let decoded = std::fs::read(&path)
-            .map_err(anyhow::Error::from)
-            .and_then(|bytes| super::wav::decode_wav_mono_f32(&bytes));
+        let decoded =
+            std::fs::read(&path).map_err(anyhow::Error::from).and_then(|bytes| super::wav::decode_wav_mono_f32(&bytes));
         match decoded {
             Ok((samples, rate)) => {
-                bank.insert(
-                    sound,
-                    Clip {
-                        samples: Arc::new(samples),
-                        rate,
-                    },
-                );
+                bank.insert(sound, Clip { samples: Arc::new(samples), rate });
             }
             Err(e) => log::warn!("sound {} not loaded from {}: {e}", sound.file_name(), path.display()),
         }
@@ -89,10 +82,7 @@ pub fn init(sounds_dir: PathBuf) {
     }
     let (tx, rx) = mpsc::channel::<Cmd>();
     let _ = tx.send(Cmd::Load(bank));
-    match std::thread::Builder::new()
-        .name("hoshiro-sounds".into())
-        .spawn(move || player_thread(rx))
-    {
+    match std::thread::Builder::new().name("hoshiro-sounds".into()).spawn(move || player_thread(rx)) {
         Ok(_) => *slot = Some(tx),
         Err(e) => log::error!("cannot spawn sound thread: {e}"),
     }
@@ -151,8 +141,7 @@ fn player_thread(rx: mpsc::Receiver<Cmd>) {
                     else {
                         continue;
                     };
-                    s.mixer()
-                        .add(SamplesBuffer::new(mono, rate, clip.samples.as_ref().clone()));
+                    s.mixer().add(SamplesBuffer::new(mono, rate, clip.samples.as_ref().clone()));
                     last_used = Instant::now();
                 }
             }

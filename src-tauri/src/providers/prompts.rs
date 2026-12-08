@@ -236,10 +236,7 @@ pub fn system_prompt_for(mode: Mode, smart_formatting: bool, long_lists: bool) -
     let core = match mode {
         Mode::Dictation => {
             let fmt = if smart_formatting {
-                format!(
-                    "{FORMATTING_ON}{}",
-                    if long_lists { LONG_LISTS } else { LONG_PARAGRAPHS }
-                )
+                format!("{FORMATTING_ON}{}", if long_lists { LONG_LISTS } else { LONG_PARAGRAPHS })
             } else {
                 FORMATTING_OFF.to_string()
             };
@@ -251,11 +248,7 @@ pub fn system_prompt_for(mode: Mode, smart_formatting: bool, long_lists: bool) -
                     "Output (smart formatting off): 今天要买 3 样东西，第 1 是牛奶，第 2 是鸡蛋，第 3 是面包。",
                 )
             };
-            let long = if smart_formatting && long_lists {
-                LONG_EXAMPLES
-            } else {
-                ""
-            };
+            let long = if smart_formatting && long_lists { LONG_EXAMPLES } else { "" };
             format!("{DICTATION_CORE}{fmt}{examples}{long}")
         }
         Mode::Translation => TRANSLATION_CORE.to_string(),
@@ -360,12 +353,7 @@ fn head_chars(s: &str, n: usize) -> String {
 fn context_block(req: &RewriteRequest) -> Option<String> {
     let ctx = &req.context;
     let mut lines = Vec::new();
-    let non_empty = |o: &Option<String>| {
-        o.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
+    let non_empty = |o: &Option<String>| o.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     if let Some(app) = non_empty(&ctx.app_name) {
         lines.push(format!("App: {app}"));
     }
@@ -452,27 +440,18 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
         } else {
             "short"
         };
-        parts.push(format!(
-            "<length>{tier}; {n} characters; {:.1} seconds</length>",
-            req.duration_secs
-        ));
+        parts.push(format!("<length>{tier}; {n} characters; {:.1} seconds</length>", req.duration_secs));
     }
     match req.mode {
         Mode::Dictation => {
             if let Some(l) = language_block(&req.languages) {
                 parts.push(l);
             }
-            parts.push(format!(
-                "<transcript>\n{}\n</transcript>",
-                defang(req.transcript.trim())
-            ));
+            parts.push(format!("<transcript>\n{}\n</transcript>", defang(req.transcript.trim())));
         }
         Mode::Translation => {
-            let target = req
-                .translation_target
-                .as_deref()
-                .map(language_name)
-                .unwrap_or_else(|| "English (US spelling)".into());
+            let target =
+                req.translation_target.as_deref().map(language_name).unwrap_or_else(|| "English (US spelling)".into());
             let mut block = format!("<translate_to>\n{target}\n</translate_to>");
             if let Some(l) = language_block(&req.languages) {
                 block = format!("{l}\n{block}");
@@ -481,10 +460,7 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
             if !req.smart_formatting {
                 parts.push("Smart formatting is OFF: do not create lists or paragraphs; output plain prose.".into());
             }
-            parts.push(format!(
-                "<transcript>\n{}\n</transcript>",
-                defang(req.transcript.trim())
-            ));
+            parts.push(format!("<transcript>\n{}\n</transcript>", defang(req.transcript.trim())));
         }
         Mode::Ask => {
             if let Some(l) = language_block(&req.languages) {
@@ -492,38 +468,23 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
             }
             match req.selected_text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 Some(sel) => {
-                    parts.push(format!(
-                        "<selected_text>\n{}\n</selected_text>",
-                        defang(&head_chars(sel, 12_000))
-                    ));
+                    parts.push(format!("<selected_text>\n{}\n</selected_text>", defang(&head_chars(sel, 12_000))));
                 }
                 None => parts.push("(No text is selected, so \"replace\" is not allowed.)".into()),
             }
-            parts.push(format!(
-                "<instruction>\n{}\n</instruction>",
-                defang(req.transcript.trim())
-            ));
+            parts.push(format!("<instruction>\n{}\n</instruction>", defang(req.transcript.trim())));
         }
     }
     if let Some(p) = &req.profile {
         let mut lines = vec![format!("Vocabulary: {}", p.vocabulary.join(", "))];
         for c in &p.corrections {
-            lines.push(format!(
-                "Recognition correction: {} → {} (only when context fits)",
-                c.wrong, c.right
-            ));
+            lines.push(format!("Recognition correction: {} → {} (only when context fits)", c.wrong, c.right));
         }
         if req.mode != Mode::Ask {
-            lines.push(format!(
-                "Extra fillers to remove only when used as filler: {}",
-                p.verbal_tics.join(", ")
-            ));
+            lines.push(format!("Extra fillers to remove only when used as filler: {}", p.verbal_tics.join(", ")));
             lines.push(p.prompt_addendum.clone());
         }
-        parts.push(format!(
-            "<personal_profile>\n{}\n</personal_profile>",
-            defang(&lines.join("\n"))
-        ));
+        parts.push(format!("<personal_profile>\n{}\n</personal_profile>", defang(&lines.join("\n"))));
     }
     if let Some(c) = custom_block(&req.custom_instructions) {
         parts.push(c);

@@ -56,11 +56,7 @@ pub fn compute_days(rows: &[DayRow], today: NaiveDate) -> Stats {
         e.1 += *sessions as u64;
     }
 
-    let average_wpm = if total_secs > 0.0 {
-        total_words as f64 / (total_secs / 60.0)
-    } else {
-        0.0
-    };
+    let average_wpm = if total_secs > 0.0 { total_words as f64 / (total_secs / 60.0) } else { 0.0 };
     let typing_secs = total_words as f64 / 40.0 * 60.0;
     let time_saved = (typing_secs - total_secs).max(0.0);
 
@@ -78,11 +74,7 @@ pub fn compute_days(rows: &[DayRow], today: NaiveDate) -> Stats {
         prev = Some(*d);
     }
     let mut current = 0u32;
-    let mut cursor = if per_day.contains_key(&today) {
-        Some(today)
-    } else {
-        today.pred_opt()
-    };
+    let mut cursor = if per_day.contains_key(&today) { Some(today) } else { today.pred_opt() };
     while let Some(d) = cursor {
         if per_day.contains_key(&d) {
             current += 1;
@@ -99,11 +91,7 @@ pub fn compute_days(rows: &[DayRow], today: NaiveDate) -> Stats {
     let mut d = start;
     while d <= today {
         let (words, sessions) = per_day.get(&d).copied().unwrap_or((0, 0));
-        heatmap.push(HeatmapDay {
-            date: d.format("%Y-%m-%d").to_string(),
-            words,
-            sessions,
-        });
+        heatmap.push(HeatmapDay { date: d.format("%Y-%m-%d").to_string(), words, sessions });
         d += Duration::days(1);
     }
 

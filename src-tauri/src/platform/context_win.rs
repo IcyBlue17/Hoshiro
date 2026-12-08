@@ -15,14 +15,7 @@ const SURROUNDING_MAX: usize = 1500;
 const FOCUSED_VALUE_MAX: i32 = 100_000;
 
 /// Apps whose UIA tree is known to be unreliable (custom-drawn UI): never claim to know editability.
-const BAD_UIA: &[&str] = &[
-    "weixin.exe",
-    "wechat.exe",
-    "wechatappex.exe",
-    "qq.exe",
-    "dingtalk.exe",
-    "sublime_text.exe",
-];
+const BAD_UIA: &[&str] = &["weixin.exe", "wechat.exe", "wechatappex.exe", "qq.exe", "dingtalk.exe", "sublime_text.exe"];
 
 thread_local! {
     static UIA: RefCell<Option<IUIAutomation>> = const { RefCell::new(None) };
@@ -99,27 +92,14 @@ impl Focus {
             let control = el.CurrentControlType().unwrap_or_default();
             let secure = el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false);
             let framework = el.CurrentFrameworkId().map(|s| s.to_string()).unwrap_or_default();
-            let text = el
-                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
-                .ok();
-            let value = el
-                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-                .ok();
-            Some(Self {
-                el,
-                control,
-                secure,
-                chromium: framework == "Chrome",
-                text,
-                value,
-            })
+            let text = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok();
+            let value = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok();
+            Some(Self { el, control, secure, chromium: framework == "Chrome", text, value })
         }
     }
 
     fn value_writable(&self) -> bool {
-        self.value
-            .as_ref()
-            .is_some_and(|v| unsafe { v.CurrentIsReadOnly() }.is_ok_and(|ro| !ro.as_bool()))
+        self.value.as_ref().is_some_and(|v| unsafe { v.CurrentIsReadOnly() }.is_ok_and(|ro| !ro.as_bool()))
     }
 
     fn editable(&self) -> Option<bool> {
@@ -182,12 +162,7 @@ impl Focus {
 
     fn value_string(&self) -> Option<String> {
         let v = self.value.as_ref()?;
-        unsafe {
-            v.CurrentValue()
-                .ok()
-                .map(|b: BSTR| b.to_string())
-                .filter(|s| !s.is_empty())
-        }
+        unsafe { v.CurrentValue().ok().map(|b: BSTR| b.to_string()).filter(|s| !s.is_empty()) }
     }
 
     fn full_text(&self) -> Option<String> {
@@ -279,10 +254,7 @@ pub fn capture(want_selection: bool, allow_copy_fallback: bool) -> AppContext {
         || win::process_path(focus_pid).as_deref().and_then(win::app_id_for_path) == exe
         || win::is_same_or_descendant(focus_pid, fg.pid);
     if !same_app {
-        log::debug!(
-            "UIA focus (pid {focus_pid}) is outside the foreground app (pid {})",
-            fg.pid
-        );
+        log::debug!("UIA focus (pid {focus_pid}) is outside the foreground app (pid {})", fg.pid);
         return ctx;
     }
 

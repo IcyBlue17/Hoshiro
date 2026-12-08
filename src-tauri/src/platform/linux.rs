@@ -253,12 +253,7 @@ impl ActiveWindow {
 
 fn property(x: &X, window: u32, prop: u32, ty: u32) -> Option<x11rb::protocol::xproto::GetPropertyReply> {
     use x11rb::protocol::xproto::ConnectionExt;
-    x.conn
-        .get_property(false, window, prop, ty, 0, 4096)
-        .ok()?
-        .reply()
-        .ok()
-        .filter(|r| r.value_len > 0)
+    x.conn.get_property(false, window, prop, ty, 0, 4096).ok()?.reply().ok().filter(|r| r.value_len > 0)
 }
 
 /// The focused window. Under Wayland the compositor is asked first where it has an IPC (Hyprland, Sway,
@@ -276,19 +271,14 @@ pub fn active_window() -> Option<ActiveWindow> {
 fn x11_active_window() -> Option<ActiveWindow> {
     use x11rb::protocol::xproto::AtomEnum;
     let x = x11()?;
-    let id = property(x, x.root, x.atoms.active, AtomEnum::WINDOW.into())?
-        .value32()?
-        .next()?;
+    let id = property(x, x.root, x.atoms.active, AtomEnum::WINDOW.into())?.value32()?.next()?;
     if id == 0 {
         return None; // a native Wayland window (or the desktop) has the focus
     }
     let pid = property(x, id, x.atoms.pid, AtomEnum::CARDINAL.into()).and_then(|r| r.value32()?.next());
     // WM_CLASS = "instance\0class\0"
     let class = property(x, id, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into()).and_then(|r| {
-        let mut parts = r
-            .value
-            .split(|b| *b == 0)
-            .map(|p| String::from_utf8_lossy(p).into_owned());
+        let mut parts = r.value.split(|b| *b == 0).map(|p| String::from_utf8_lossy(p).into_owned());
         parts.nth(1).filter(|s| !s.is_empty())
     });
     let title = property(x, id, x.atoms.name, x.atoms.utf8)
@@ -325,10 +315,7 @@ mod wayland_ipc {
 
     fn window(class: &Value, title: &Value, pid: &Value) -> Option<ActiveWindow> {
         let w = ActiveWindow {
-            pid: pid
-                .as_u64()
-                .filter(|p| *p > 0 && *p <= u32::MAX as u64)
-                .map(|p| p as u32),
+            pid: pid.as_u64().filter(|p| *p > 0 && *p <= u32::MAX as u64).map(|p| p as u32),
             class: non_empty(class),
             title: non_empty(title),
         };
@@ -354,9 +341,7 @@ mod wayland_ipc {
         let candidates = runtime
             .map(|r| r.join("hypr").join(&sig).join(".socket.sock"))
             .into_iter()
-            .chain(std::iter::once(
-                PathBuf::from("/tmp/hypr").join(&sig).join(".socket.sock"),
-            ));
+            .chain(std::iter::once(PathBuf::from("/tmp/hypr").join(&sig).join(".socket.sock")));
         for path in candidates {
             let Some(mut s) = connect(path) else { continue };
             s.write_all(b"j/activewindow").ok()?;
@@ -412,11 +397,7 @@ mod wayland_ipc {
 
     pub(super) fn parse_sway(node: &Value) -> Option<ActiveWindow> {
         if node["focused"].as_bool() == Some(true) && (node["pid"].is_u64() || node["app_id"].is_string()) {
-            let class = if node["app_id"].is_string() {
-                &node["app_id"]
-            } else {
-                &node["window_properties"]["class"]
-            };
+            let class = if node["app_id"].is_string() { &node["app_id"] } else { &node["window_properties"]["class"] };
             return window(class, &node["name"], &node["pid"]);
         }
         for key in ["nodes", "floating_nodes"] {
@@ -435,11 +416,7 @@ mod wayland_ipc {
 pub fn process_name(pid: u32) -> Option<String> {
     let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
     exe.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .or_else(|| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .ok()
-                .map(|s| s.trim().to_string())
-        })
+        .or_else(|| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|s| s.trim().to_string()))
         .filter(|s| !s.is_empty())
 }
 
@@ -447,13 +424,9 @@ pub fn process_name(pid: u32) -> Option<String> {
 pub fn pids_named(name: &str) -> Vec<i32> {
     let me = unsafe { libc::getuid() };
     let mut out = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/proc") else {
-        return out;
-    };
+    let Ok(dir) = std::fs::read_dir("/proc") else { return out };
     for entry in dir.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else {
-            continue;
-        };
+        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
         let owned = std::fs::metadata(entry.path()).is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == me);
         if owned && process_name(pid).is_some_and(|n| n.eq_ignore_ascii_case(name)) {
             out.push(pid as i32);
@@ -509,10 +482,7 @@ fn wants_chinese() -> bool {
 
 fn parse_entry(path: &Path, zh: bool) -> Option<ParsedEntry> {
     let text = std::fs::read_to_string(path).ok()?;
-    let mut e = ParsedEntry {
-        id: path.file_stem()?.to_string_lossy().into_owned(),
-        ..Default::default()
-    };
+    let mut e = ParsedEntry { id: path.file_stem()?.to_string_lossy().into_owned(), ..Default::default() };
     let mut in_main = false;
     for line in text.lines() {
         let line = line.trim();
@@ -553,9 +523,7 @@ fn all_entries() -> Vec<ParsedEntry> {
     let mut out = Vec::new();
     let mut ids = std::collections::HashSet::new();
     for dir in data_dirs() {
-        let Ok(rd) = std::fs::read_dir(dir.join("applications")) else {
-            continue;
-        };
+        let Ok(rd) = std::fs::read_dir(dir.join("applications")) else { continue };
         for f in rd.flatten() {
             let p = f.path();
             if p.extension().is_some_and(|e| e == "desktop") {
@@ -608,17 +576,10 @@ pub fn desktop_entry(app_id: &str) -> Option<DesktopEntry> {
         .find(|e| e.wm_class.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(&key)))
         .or_else(|| entries.iter().find(|e| e.id.eq_ignore_ascii_case(&key)))
         .or_else(|| entries.iter().find(|e| last_segment(&e.id) == key))
-        .or_else(|| {
-            entries
-                .iter()
-                .find(|e| e.exec.as_deref().and_then(exec_basename).is_some_and(|b| b == key))
-        })
+        .or_else(|| entries.iter().find(|e| e.exec.as_deref().and_then(exec_basename).is_some_and(|b| b == key)))
         .and_then(|e| {
             let name = e.localized_name.clone().or_else(|| e.name.clone())?;
-            Some(DesktopEntry {
-                name,
-                icon: e.icon.clone(),
-            })
+            Some(DesktopEntry { name, icon: e.icon.clone() })
         });
     MEMO.lock().insert(key, found.clone());
     found
@@ -637,14 +598,8 @@ mod tests {
 
     #[test]
     fn exec_basename_skips_env_and_args() {
-        assert_eq!(
-            exec_basename("/usr/bin/code --unity-launch %F").as_deref(),
-            Some("code")
-        );
-        assert_eq!(
-            exec_basename("env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox %u").as_deref(),
-            Some("firefox")
-        );
+        assert_eq!(exec_basename("/usr/bin/code --unity-launch %F").as_deref(), Some("code"));
+        assert_eq!(exec_basename("env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox %u").as_deref(), Some("firefox"));
         assert_eq!(exec_basename("\"/opt/My App/App\" %U").as_deref(), Some("app"));
     }
 
@@ -668,10 +623,7 @@ mod tests {
             ]}
         ], "floating_nodes": []});
         let w = wayland_ipc::parse_sway(&tree).unwrap();
-        assert_eq!(
-            (w.class.as_deref(), w.pid, w.title.as_deref()),
-            (Some("XTerm"), Some(2), Some("xterm"))
-        );
+        assert_eq!((w.class.as_deref(), w.pid, w.title.as_deref()), (Some("XTerm"), Some(2), Some("xterm")));
     }
 
     #[test]

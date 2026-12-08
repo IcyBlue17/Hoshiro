@@ -124,10 +124,7 @@ fn emit(app: &AppHandle) {
 /// The shared gate also serializes manual edits/reset with a running analysis.
 pub async fn run(app: &AppHandle, manual: bool) -> anyhow::Result<PersonalProfile> {
     let state = app.state::<AppState>();
-    let _gate = state
-        .profile_gate
-        .try_lock()
-        .map_err(|_| anyhow::anyhow!("个性化分析正在进行"))?;
+    let _gate = state.profile_gate.try_lock().map_err(|_| anyhow::anyhow!("个性化分析正在进行"))?;
     let settings = state.settings();
     if !settings.style.ai_personalization {
         bail!("请先开启 AI 个性化学习");
@@ -216,10 +213,7 @@ mod tests {
     #[test]
     fn schedule_thresholds_and_jitter_survive_restarts() {
         let now = Utc::now();
-        let mut p = PersonalProfile {
-            pending_sessions: 9,
-            ..Default::default()
-        };
+        let mut p = PersonalProfile { pending_sessions: 9, ..Default::default() };
         assert!(!eligible(&p, false, now));
         assert!(eligible(&p, true, now));
         p.pending_sessions = 10;
@@ -241,10 +235,7 @@ mod tests {
 
     #[test]
     fn resolves_personalization_model() {
-        let mut cfg = LlmConfig {
-            provider: LlmProvider::Anthropic,
-            ..Default::default()
-        };
+        let mut cfg = LlmConfig { provider: LlmProvider::Anthropic, ..Default::default() };
         cfg.anthropic.api_key = "ak".into();
         cfg.gemini.api_key = "gk".into();
         cfg.personalization.reasoning_effort = "high".into();
@@ -258,10 +249,7 @@ mod tests {
         );
         cfg.personalization.follow_rewrite = false;
         let (p, ep, _) = resolve_llm(&cfg).unwrap();
-        assert_eq!(
-            (p, ep.api_key.as_str(), ep.model.as_str()),
-            (LlmProvider::Gemini, "gk", "gemini-3-pro")
-        );
+        assert_eq!((p, ep.api_key.as_str(), ep.model.as_str()), (LlmProvider::Gemini, "gk", "gemini-3-pro"));
         cfg.personalization.model = "  ".into();
         assert_eq!(resolve_llm(&cfg).unwrap().1.model, "gemini-flash-latest");
         cfg.personalization.provider = LlmProvider::Openai;

@@ -28,22 +28,14 @@ fn not_granted() -> PermissionState {
 /// Can we read at least one keyboard?
 pub fn input_monitoring() -> PermissionState {
     const KEY_A: u16 = 30;
-    let Ok(rd) = std::fs::read_dir("/dev/input") else {
-        return not_granted();
-    };
+    let Ok(rd) = std::fs::read_dir("/dev/input") else { return not_granted() };
     for e in rd.flatten() {
         let p = e.path();
-        if !p
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with("event"))
-        {
+        if !p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("event")) {
             continue;
         }
         if let Ok(dev) = evdev::Device::open(&p) {
-            let keyboard = dev
-                .supported_keys()
-                .is_some_and(|k| k.contains(evdev::KeyCode::new(KEY_A)));
+            let keyboard = dev.supported_keys().is_some_and(|k| k.contains(evdev::KeyCode::new(KEY_A)));
             if keyboard && dev.name() != Some(linux::VIRTUAL_KEYBOARD_NAME) {
                 return PermissionState::Granted;
             }
@@ -72,10 +64,7 @@ pub fn install_rule() {
          udevadm trigger --subsystem-match=input --subsystem-match=misc --action=change\n\
          udevadm settle --timeout=5 || true\n"
     );
-    match std::process::Command::new("pkexec")
-        .args(["/bin/sh", "-c", &script])
-        .status()
-    {
+    match std::process::Command::new("pkexec").args(["/bin/sh", "-c", &script]).status() {
         Ok(s) if s.success() => {
             log::info!("installed {RULE_PATH}");
             linux::warm_up();

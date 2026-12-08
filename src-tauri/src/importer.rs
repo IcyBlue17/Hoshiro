@@ -110,10 +110,7 @@ pub fn normalize_key_name(name: &str) -> Option<String> {
         return Some(mapped.to_string());
     }
     // Letters, digits, F-keys
-    let stripped = lower
-        .strip_prefix("key")
-        .or_else(|| lower.strip_prefix("digit"))
-        .unwrap_or(&lower);
+    let stripped = lower.strip_prefix("key").or_else(|| lower.strip_prefix("digit")).unwrap_or(&lower);
     if stripped.chars().count() == 1 {
         let c = stripped.chars().next()?;
         if c.is_ascii_alphanumeric() {
@@ -327,24 +324,11 @@ impl SourceRow {
 const SOURCE_COLUMNS: &str = "id, status, mode, refined_text, duration, created_at, CAST(mode_meta AS TEXT)";
 
 fn build_row(src: SourceRow, legacy: Option<&LegacyInfo>) -> HistoryRow {
-    let SourceRow {
-        id,
-        status,
-        mode,
-        refined_text: refined_col,
-        duration,
-        created_at,
-        mode_meta,
-    } = src;
+    let SourceRow { id, status, mode, refined_text: refined_col, duration, created_at, mode_meta } = src;
     let meta: Option<Value> = mode_meta.as_deref().and_then(|m| serde_json::from_str(m).ok());
     let ai = meta.as_ref().and_then(|m| m.get("ai_result"));
-    let from_meta = ai
-        .and_then(|a| a.get("refined_text"))
-        .and_then(Value::as_str)
-        .map(String::from);
-    let refined = refined_col
-        .filter(|t| !t.trim().is_empty())
-        .or(from_meta.filter(|t| !t.trim().is_empty()));
+    let from_meta = ai.and_then(|a| a.get("refined_text")).and_then(Value::as_str).map(String::from);
+    let refined = refined_col.filter(|t| !t.trim().is_empty()).or(from_meta.filter(|t| !t.trim().is_empty()));
     let prompt = ai
         .and_then(|a| a.get("user_prompt"))
         .and_then(Value::as_str)
@@ -354,10 +338,7 @@ fn build_row(src: SourceRow, legacy: Option<&LegacyInfo>) -> HistoryRow {
     let mode = map_mode(mode.as_deref());
     let status = map_status(status.as_deref(), refined.is_some());
     let mut row = HistoryRow::new(id, mode, status);
-    row.created_at = created_at
-        .as_deref()
-        .and_then(normalize_ts)
-        .unwrap_or_else(crate::db::now_ts);
+    row.created_at = created_at.as_deref().and_then(normalize_ts).unwrap_or_else(crate::db::now_ts);
     row.duration_secs = duration.filter(|d| d.is_finite() && *d >= 0.0).unwrap_or(0.0);
     row.words = refined.as_deref().map(count_words).unwrap_or(0);
     row.refined_text = refined;
@@ -408,12 +389,7 @@ fn open_copy(src_dir: &Path) -> anyhow::Result<(Connection, PathBuf)> {
 }
 
 fn table_exists(conn: &Connection, name: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",
-        [name],
-        |_| Ok(()),
-    )
-    .is_ok()
+    conn.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1", [name], |_| Ok(())).is_ok()
 }
 
 pub fn count_typeless_history(src_dir: &Path) -> anyhow::Result<u32> {
@@ -421,9 +397,7 @@ pub fn count_typeless_history(src_dir: &Path) -> anyhow::Result<u32> {
     let n = (|| -> anyhow::Result<u32> {
         let mut total = 0u32;
         if table_exists(&conn, "history_v2") {
-            total += conn
-                .query_row("SELECT COUNT(*) FROM history_v2", [], |r| r.get::<_, i64>(0))?
-                .max(0) as u32;
+            total += conn.query_row("SELECT COUNT(*) FROM history_v2", [], |r| r.get::<_, i64>(0))?.max(0) as u32;
         }
         Ok(total)
     })();
@@ -462,11 +436,7 @@ fn read_rows_from(conn: &Connection) -> anyhow::Result<Vec<HistoryRow>> {
         ));
         if let Ok(mut stmt) = q {
             let it = stmt.query_map([], |r| {
-                let info = LegacyInfo {
-                    app_name: r.get(7)?,
-                    bundle_id: r.get(8)?,
-                    window_title: r.get(9)?,
-                };
+                let info = LegacyInfo { app_name: r.get(7)?, bundle_id: r.get(8)?, window_title: r.get(9)? };
                 Ok((SourceRow::read(r)?, info))
             })?;
             for (row, info) in it.flatten() {
@@ -496,19 +466,12 @@ pub fn detect() -> TypelessDetection {
     let dir = typeless_dir();
     let installed = typeless_installed();
     let running = !crate::platform::permissions::running_pids(TYPELESS_BUNDLE_ID).is_empty();
-    let mut d = TypelessDetection {
-        installed,
-        running,
-        ..Default::default()
-    };
+    let mut d = TypelessDetection { installed, running, ..Default::default() };
     let Some(dir) = dir else { return d };
     let settings_file = dir.join("app-settings.json");
     let has_db = dir.join("typeless.db").is_file();
     d.data_found = settings_file.is_file() || has_db;
-    if let Some(v) = std::fs::read_to_string(&settings_file)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-    {
+    if let Some(v) = std::fs::read_to_string(&settings_file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
         d.shortcuts = shortcuts_from_json(&v);
     }
     if has_db {
@@ -533,13 +496,9 @@ pub fn import_history(dir: &Path, db: &Db) -> anyhow::Result<(u32, u32)> {
 
 pub fn fill_messages(result: &mut TypelessImportResult, opts: &TypelessImportOptions) {
     if opts.history {
-        result
-            .messages
-            .push("录音文件不会被迁移，导入的历史记录仅包含文字。".into());
+        result.messages.push("录音文件不会被迁移，导入的历史记录仅包含文字。".into());
     }
-    result
-        .messages
-        .push("Typeless 的词典保存在云端，无法直接导入；可在 Typeless 中导出 CSV 后在词典页导入。".into());
+    result.messages.push("Typeless 的词典保存在云端，无法直接导入；可在 Typeless 中导出 CSV 后在词典页导入。".into());
 }
 
 #[cfg(test)]
@@ -603,10 +562,7 @@ mod tests {
 
     #[test]
     fn missing_fields_leave_base_untouched() {
-        let base = Settings {
-            show_in_dock: false,
-            ..Settings::default()
-        };
+        let base = Settings { show_in_dock: false, ..Settings::default() };
         let (s, _) = map_settings(&json!({"appearancePreference": "dark"}), &base);
         assert_eq!(s.appearance, "dark");
         assert!(!s.show_in_dock);

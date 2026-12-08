@@ -72,11 +72,7 @@ pub fn cloudflare_request(model: &str, wav: &[u8], language: &str, words: &[Stri
             query: vec![],
             body: cloudflare_body(wav, language, words).to_string().into_bytes(),
         },
-        CfFormat::Whisper => CfRequest {
-            content_type: "application/octet-stream",
-            query: vec![],
-            body: wav.to_vec(),
-        },
+        CfFormat::Whisper => CfRequest { content_type: "application/octet-stream", query: vec![], body: wav.to_vec() },
         CfFormat::Nova3 => {
             let mut query = vec![("punctuate", "true".to_string()), ("smart_format", "true".to_string())];
             if language == "auto" {
@@ -87,11 +83,7 @@ pub fn cloudflare_request(model: &str, wav: &[u8], language: &str, words: &[Stri
             for w in words.iter().filter(|w| !w.trim().is_empty()).take(50) {
                 query.push(("keyterm", w.trim().to_string()));
             }
-            CfRequest {
-                content_type: "audio/wav",
-                query,
-                body: wav.to_vec(),
-            }
+            CfRequest { content_type: "audio/wav", query, body: wav.to_vec() }
         }
     }
 }
@@ -132,12 +124,7 @@ async fn cloudflare_at(
 ) -> anyhow::Result<String> {
     let c = &cfg.cloudflare;
     let req = cloudflare_request(&c.model, &wav, language, words);
-    let url = format!(
-        "{}/accounts/{}/ai/run/{}",
-        base.trim_end_matches('/'),
-        c.account_id,
-        c.model
-    );
+    let url = format!("{}/accounts/{}/ai/run/{}", base.trim_end_matches('/'), c.account_id, c.model);
     let response = super::http::CLIENT
         .post(url)
         .bearer_auth(c.api_key.trim())
@@ -154,21 +141,13 @@ async fn cloudflare_at(
     }
     let value: Value = serde_json::from_str(&text).map_err(|_| anyhow::anyhow!("Cloudflare 响应格式不正确"))?;
     if value.get("success").and_then(Value::as_bool) == Some(false)
-        || value
-            .get("errors")
-            .and_then(Value::as_array)
-            .is_some_and(|e| !e.is_empty())
+        || value.get("errors").and_then(Value::as_array).is_some_and(|e| !e.is_empty())
     {
         bail!("Cloudflare 识别失败，请检查账户权限与额度");
     }
     let out = cloudflare_text(value.get("result").unwrap_or(&value))
         .ok_or_else(|| anyhow::anyhow!("Cloudflare 响应格式不正确"))?;
-    crate::usage::record(
-        "Cloudflare",
-        &c.model,
-        &json!({}),
-        wav.len().saturating_sub(44) as f64 / 32000.0,
-    );
+    crate::usage::record("Cloudflare", &c.model, &json!({}), wav.len().saturating_sub(44) as f64 / 32000.0);
     Ok(out)
 }
 
@@ -219,9 +198,7 @@ mod tests {
                         let length: usize = headers
                             .lines()
                             .find_map(|line| {
-                                line.to_lowercase()
-                                    .strip_prefix("content-length:")
-                                    .map(|n| n.trim().parse().unwrap())
+                                line.to_lowercase().strip_prefix("content-length:").map(|n| n.trim().parse().unwrap())
                             })
                             .unwrap();
                         if body.len() >= length {
@@ -237,10 +214,7 @@ mod tests {
                 assert!(payload["audio"].is_string());
                 socket.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
             });
-            let mut cfg = AsrConfig {
-                provider: "cloudflare".into(),
-                ..Default::default()
-            };
+            let mut cfg = AsrConfig { provider: "cloudflare".into(), ..Default::default() };
             cfg.cloudflare.api_key = "test-token".into();
             let result = cloudflare_at(&url, &cfg, wav::encode_wav(&[0; 160], 16000), "zh", &["Hoshiro".into()]).await;
             assert_eq!(result.is_ok(), success);
@@ -290,10 +264,7 @@ mod cf_tests {
     #[test]
     fn response_parsing() {
         assert_eq!(cloudflare_text(&json!({"text":" 你好 "})).unwrap(), "你好");
-        assert_eq!(
-            cloudflare_text(&json!({"transcription_info":{"text":"a"}})).unwrap(),
-            "a"
-        );
+        assert_eq!(cloudflare_text(&json!({"transcription_info":{"text":"a"}})).unwrap(), "a");
         let nova = json!({"results":{"channels":[{"alternatives":[{"transcript":"hi there"}]}]}});
         assert_eq!(cloudflare_text(&nova).unwrap(), "hi there");
         assert!(cloudflare_text(&json!({})).is_none());

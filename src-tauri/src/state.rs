@@ -168,11 +168,7 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) {
 pub fn set_dock_visibility(app: &AppHandle, show: bool) {
     #[cfg(target_os = "macos")]
     {
-        let policy = if show {
-            tauri::ActivationPolicy::Regular
-        } else {
-            tauri::ActivationPolicy::Accessory
-        };
+        let policy = if show { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
         if let Err(e) = app.set_activation_policy(policy) {
             log::warn!("cannot change activation policy: {e}");
         }
@@ -205,9 +201,7 @@ pub fn spawn_purge(app: &AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let retention = state.settings.read().history_retention.clone();
-        let Some(secs) = config::retention_secs(&retention) else {
-            return;
-        };
+        let Some(secs) = config::retention_secs(&retention) else { return };
         let cutoff = chrono::Utc::now() - chrono::Duration::seconds(secs);
         match state.db.purge_older_than(cutoff) {
             Ok(0) => {}

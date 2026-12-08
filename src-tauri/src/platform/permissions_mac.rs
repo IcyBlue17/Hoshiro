@@ -48,10 +48,7 @@ pub fn request_microphone() {
     };
     let media = NSString::from_str("soun");
     let handler = RcBlock::new(|granted: Bool| {
-        log::info!(
-            "microphone access {}",
-            if granted.as_bool() { "granted" } else { "denied" }
-        );
+        log::info!("microphone access {}", if granted.as_bool() { "granted" } else { "denied" });
     });
     unsafe {
         let _: () = msg_send![cls, requestAccessForMediaType: &*media, completionHandler: &*handler];
@@ -94,10 +91,7 @@ pub fn request_input_monitoring() {
 
 pub fn running_pids(bundle_id: &str) -> Vec<i32> {
     let id = NSString::from_str(bundle_id);
-    NSRunningApplication::runningApplicationsWithBundleIdentifier(&id)
-        .iter()
-        .map(|a| a.processIdentifier())
-        .collect()
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&id).iter().map(|a| a.processIdentifier()).collect()
 }
 
 pub fn terminate_app(bundle_id: &str) -> bool {

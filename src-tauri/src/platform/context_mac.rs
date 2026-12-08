@@ -69,10 +69,7 @@ struct Ax {
 
 impl Ax {
     fn new() -> Self {
-        Self {
-            start: Instant::now(),
-            hung: false,
-        }
+        Self { start: Instant::now(), hung: false }
     }
 
     fn over_budget(&self) -> bool {
@@ -199,11 +196,7 @@ fn resolve_focus(ax: &mut Ax, pid: i32) -> Option<Focus> {
     if let Some(e) = &element {
         unsafe { AXUIElementSetMessagingTimeout(e.as_ptr(), AX_TIMEOUT_SECS) };
     }
-    Some(Focus {
-        app_el,
-        element,
-        chromium,
-    })
+    Some(Focus { app_el, element, chromium })
 }
 
 pub fn capture(want_selection: bool, allow_copy_fallback: bool) -> AppContext {
@@ -299,10 +292,7 @@ fn surrounding_text(ax: &mut Ax, el: CFTypeRef) -> Option<String> {
             let before = (SURROUNDING_MAX * 2 / 3) as isize;
             let start = (r.location - before).max(0);
             let end = (start + SURROUNDING_MAX as isize).min(total as isize).max(start);
-            let want = CFRange {
-                location: start,
-                length: end - start,
-            };
+            let want = CFRange { location: start, length: end - start };
             unsafe {
                 let param = AXValueCreate(AX_VALUE_CFRANGE, &want as *const CFRange as *const c_void);
                 if let Some(param) = CfOwned::new(param) {
@@ -327,9 +317,7 @@ fn surrounding_text(ax: &mut Ax, el: CFTypeRef) -> Option<String> {
     if value.is_empty() {
         return None;
     }
-    let caret = range
-        .map(|r| (r.location + r.length).max(0) as usize)
-        .unwrap_or(usize::MAX);
+    let caret = range.map(|r| (r.location + r.length).max(0) as usize).unwrap_or(usize::MAX);
     Some(window_around(&value, caret, SURROUNDING_MAX))
 }
 

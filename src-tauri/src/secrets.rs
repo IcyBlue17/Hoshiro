@@ -46,10 +46,7 @@ fn visit(s: &mut Settings, mut f: impl FnMut(&'static str, &mut String)) {
     f("asr.cloudflare.api_key", &mut s.asr.cloudflare.api_key);
     f("asr.azure.api_key", &mut s.asr.azure.api_key);
     f("asr.google.api_key", &mut s.asr.google.api_key);
-    f(
-        "asr.google.service_account_json",
-        &mut s.asr.google.service_account_json,
-    );
+    f("asr.google.service_account_json", &mut s.asr.google.service_account_json);
     f("llm.gemini.api_key", &mut s.llm.gemini.api_key);
     f("llm.anthropic.api_key", &mut s.llm.anthropic.api_key);
     f("llm.openai.api_key", &mut s.llm.openai.api_key);
@@ -128,9 +125,7 @@ fn chunk_count(main: &str) -> Option<usize> {
 
 impl KeyringStore {
     pub fn new(service: &str) -> Self {
-        Self {
-            service: service.to_string(),
-        }
+        Self { service: service.to_string() }
     }
     pub fn system() -> Self {
         Self::new(SERVICE)
@@ -163,12 +158,8 @@ impl KeyringStore {
 
 impl SecretStore for KeyringStore {
     fn get(&self) -> Result<Option<String>, String> {
-        let Some(main) = Self::get_raw(&self.entry()?)? else {
-            return Ok(None);
-        };
-        let Some(n) = chunk_count(&main) else {
-            return Ok(Some(main));
-        };
+        let Some(main) = Self::get_raw(&self.entry()?)? else { return Ok(None) };
+        let Some(n) = chunk_count(&main) else { return Ok(Some(main)) };
         let mut blob = String::new();
         for i in 1..=n {
             match Self::get_raw(&self.chunk_entry(i)?)? {
@@ -179,12 +170,7 @@ impl SecretStore for KeyringStore {
         Ok(Some(blob))
     }
     fn set(&self, blob: &str) -> Result<(), String> {
-        let old = Self::get_raw(&self.entry()?)
-            .ok()
-            .flatten()
-            .as_deref()
-            .and_then(chunk_count)
-            .unwrap_or(0);
+        let old = Self::get_raw(&self.entry()?).ok().flatten().as_deref().and_then(chunk_count).unwrap_or(0);
         let parts = split_utf16(blob, CHUNK_UNITS);
         if parts.len() == 1 {
             self.entry()?.set_password(blob).map_err(|e| e.to_string())?;
@@ -195,19 +181,12 @@ impl SecretStore for KeyringStore {
         for (i, part) in parts.iter().enumerate() {
             self.chunk_entry(i + 1)?.set_password(part).map_err(|e| e.to_string())?;
         }
-        self.entry()?
-            .set_password(&format!("{CHUNK_HEADER}{}", parts.len()))
-            .map_err(|e| e.to_string())?;
+        self.entry()?.set_password(&format!("{CHUNK_HEADER}{}", parts.len())).map_err(|e| e.to_string())?;
         self.delete_chunks(parts.len() + 1, old);
         Ok(())
     }
     fn delete(&self) -> Result<(), String> {
-        let old = Self::get_raw(&self.entry()?)
-            .ok()
-            .flatten()
-            .as_deref()
-            .and_then(chunk_count)
-            .unwrap_or(0);
+        let old = Self::get_raw(&self.entry()?).ok().flatten().as_deref().and_then(chunk_count).unwrap_or(0);
         self.entry()?.delete_credential().map_err(|e| e.to_string())?;
         self.delete_chunks(1, old);
         Ok(())
@@ -233,11 +212,7 @@ pub struct Vault {
 
 impl Vault {
     pub fn new(store: Box<dyn SecretStore>) -> Self {
-        Self {
-            store,
-            legacy: None,
-            state: Mutex::new(State::Uninit),
-        }
+        Self { store, legacy: None, state: Mutex::new(State::Uninit) }
     }
 
     pub fn with_legacy(mut self, legacy: Box<dyn SecretStore>) -> Self {

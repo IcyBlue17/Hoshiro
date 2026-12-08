@@ -53,11 +53,7 @@ pub fn network_failure(provider: &str, e: &reqwest::Error) -> Failure {
         "网络连接失败".to_string()
     };
     log::warn!("{provider} network error: {e}");
-    Failure {
-        message,
-        retryable: true,
-        status: None,
-    }
+    Failure { message, retryable: true, status: None }
 }
 
 /// Pull `error.message` (OpenAI/Anthropic/Gemini style) or `message` out of an error body.
@@ -107,15 +103,8 @@ pub fn status_failure(provider: &str, status: u16, body: &str) -> Failure {
             None => (format!("{provider} 请求失败（HTTP {status}）"), false),
         },
     };
-    log::warn!(
-        "{provider} HTTP {status}: {}",
-        body.chars().take(300).collect::<String>()
-    );
-    Failure {
-        message,
-        retryable,
-        status: Some(status),
-    }
+    log::warn!("{provider} HTTP {status}: {}", body.chars().take(300).collect::<String>());
+    Failure { message, retryable, status: Some(status) }
 }
 
 pub fn trim_base(url: &str) -> &str {
@@ -131,9 +120,7 @@ mod tests {
         assert_eq!(status_failure("MiMo", 401, "").message, "MiMo API Key 无效");
         assert!(status_failure("MiMo", 503, "").retryable);
         assert!(!status_failure("MiMo", 400, r#"{"error":{"message":"bad audio"}}"#).retryable);
-        assert!(status_failure("MiMo", 400, r#"{"error":{"message":"bad audio"}}"#)
-            .message
-            .contains("bad audio"));
+        assert!(status_failure("MiMo", 400, r#"{"error":{"message":"bad audio"}}"#).message.contains("bad audio"));
         assert!(status_failure("X", 429, "rate limited").retryable);
         assert!(!status_failure("X", 429, "insufficient_quota").retryable);
     }
@@ -153,9 +140,7 @@ pub(crate) mod testserver {
         let seen2 = seen.clone();
         tokio::spawn(async move {
             for (status, body) in responses {
-                let Ok((mut sock, _)) = listener.accept().await else {
-                    return;
-                };
+                let Ok((mut sock, _)) = listener.accept().await else { return };
                 let mut buf = Vec::new();
                 let mut tmp = [0u8; 8192];
                 loop {

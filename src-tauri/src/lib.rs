@@ -47,11 +47,7 @@ fn migrate_data_dir() {
         return;
     }
     if let Err(e) = std::fs::rename(&old, &new) {
-        eprintln!(
-            "cannot move data dir {} -> {}: {e}; starting fresh",
-            old.display(),
-            new.display()
-        );
+        eprintln!("cannot move data dir {} -> {}: {e}; starting fresh", old.display(), new.display());
     }
 }
 
@@ -61,10 +57,7 @@ fn open_db(paths: &Paths) -> db::Db {
         Err(first) => {
             eprintln!("cannot open database ({first:#}); moving it aside and starting fresh");
             let stamp = chrono::Utc::now().format("%Y%m%d%H%M%S");
-            let _ = std::fs::rename(
-                &paths.db_path,
-                paths.db_path.with_extension(format!("db.corrupt-{stamp}")),
-            );
+            let _ = std::fs::rename(&paths.db_path, paths.db_path.with_extension(format!("db.corrupt-{stamp}")));
             let _ = std::fs::remove_file(paths.db_path.with_extension("db-wal"));
             let _ = std::fs::remove_file(paths.db_path.with_extension("db-shm"));
             match db::Db::open(&paths.db_path, paths.recordings_dir.clone()) {
@@ -83,11 +76,7 @@ fn build_state() -> AppState {
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         eprintln!("cannot create data dir {}: {e}", data_dir.display());
     }
-    let paths = Paths {
-        db_path: data_dir.join("hoshiro.db"),
-        recordings_dir: data_dir.join("recordings"),
-        data_dir,
-    };
+    let paths = Paths { db_path: data_dir.join("hoshiro.db"), recordings_dir: data_dir.join("recordings"), data_dir };
     let settings = config::load(&paths.data_dir);
     let db = open_db(&paths);
     AppState::new(paths, settings, db)
@@ -199,11 +188,7 @@ fn setup(app: &mut tauri::App, autostart_launch: bool) -> Result<(), Box<dyn std
     let handle = app.handle().clone();
     let state = handle.state::<AppState>();
     let settings = state.settings();
-    log::info!(
-        "Hoshiro {} starting (data dir {})",
-        handle.package_info().version,
-        state.paths.data_dir.display()
-    );
+    log::info!("Hoshiro {} starting (data dir {})", handle.package_info().version, state.paths.data_dir.display());
 
     audio::sounds::init(sounds_dir(&handle));
     if let Err(e) = state.db.fail_stale_processing() {
@@ -266,21 +251,13 @@ pub fn run() {
         .clear_targets()
         .target(Target::new(TargetKind::Stdout));
     if let Some(dir) = dirs::data_dir().map(|d| d.join(IDENTIFIER).join("logs")) {
-        logger = logger.target(Target::new(TargetKind::Folder {
-            path: dir,
-            file_name: Some("hoshiro".into()),
-        }));
+        logger = logger.target(Target::new(TargetKind::Folder { path: dir, file_name: Some("hoshiro".into()) }));
     }
 
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            notify::show_main(app)
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| notify::show_main(app)))
         .plugin(logger.build())
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec!["--autostart"]),
-        ))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

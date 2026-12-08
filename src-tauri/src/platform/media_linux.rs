@@ -7,15 +7,8 @@ pub struct Muted {
 
 fn pactl(args: &[&str]) -> Option<String> {
     // pactl localizes its yes/no answers ("静音：是"): force the C locale so `is_muted` can parse them.
-    let out = Command::new("pactl")
-        .env("LC_ALL", "C")
-        .env("LANGUAGE", "C")
-        .args(args)
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let out = Command::new("pactl").env("LC_ALL", "C").env("LANGUAGE", "C").args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 fn is_muted(sink: &str) -> Option<bool> {

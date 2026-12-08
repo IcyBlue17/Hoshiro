@@ -38,9 +38,7 @@ pub fn set_hit_rects(app: &AppHandle, rects: Vec<HitRect>) {
 /// Pure hit test: is the point (window coordinates, origin top-left) inside any rect (with a small slop)?
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub(crate) fn point_in_rects(x: f64, y: f64, rects: &[HitRect], slop: f64) -> bool {
-    rects
-        .iter()
-        .any(|r| x >= r.x - slop && x <= r.x + r.width + slop && y >= r.y - slop && y <= r.y + r.height + slop)
+    rects.iter().any(|r| x >= r.x - slop && x <= r.x + r.width + slop && y >= r.y - slop && y <= r.y + r.height + slop)
 }
 
 /// Pure placement math in AppKit coordinates (origin bottom-left):
@@ -76,12 +74,7 @@ mod tests {
     use super::*;
 
     fn r(x: f64, y: f64, w: f64, h: f64) -> HitRect {
-        HitRect {
-            x,
-            y,
-            width: w,
-            height: h,
-        }
+        HitRect { x, y, width: w, height: h }
     }
 
     #[test]

@@ -523,11 +523,8 @@ impl KeySpec {
 pub type Binding = Vec<KeySpec>;
 
 fn lookup_key_token(token: &str) -> Option<KeySpec> {
-    let norm: String = token
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '_')
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let norm: String =
+        token.chars().filter(|c| !c.is_whitespace() && *c != '_').collect::<String>().to_ascii_lowercase();
     let n = norm.as_str();
     let generic = match n {
         "fn" | "globe" => return Some(KeySpec::Key("Fn")),
@@ -578,9 +575,7 @@ fn lookup_key_token(token: &str) -> Option<KeySpec> {
         return Some(KeySpec::Key(alias));
     }
     // Direct table lookup, case-insensitive (letters, digits, F-keys, punctuation, Num*).
-    KEYS.iter()
-        .find(|(_, name)| name.eq_ignore_ascii_case(n))
-        .map(|(_, name)| KeySpec::Key(name))
+    KEYS.iter().find(|(_, name)| name.eq_ignore_ascii_case(n)).map(|(_, name)| KeySpec::Key(name))
 }
 
 /// Parse "Fn+LeftShift", "Ctrl+Cmd+V", "RightOption", ... Unknown tokens make the whole binding invalid.
@@ -864,9 +859,7 @@ impl GestureMachine {
     }
 
     fn mode_combo_blocked(&self, key: KeyName) -> bool {
-        [&self.translation, &self.ask, &self.dictation]
-            .iter()
-            .any(|l| matches!(self.find(l, key), Found::Blocked))
+        [&self.translation, &self.ask, &self.dictation].iter().any(|l| matches!(self.find(l, key), Found::Blocked))
     }
 
     // ── key down ──
@@ -923,18 +916,8 @@ impl GestureMachine {
                 self.pending_tap = None;
                 self.mode = Mode::Dictation;
                 let locked = self.toggle;
-                self.assume(
-                    if locked {
-                        SessionPhase::RecordingLocked
-                    } else {
-                        SessionPhase::RecordingPtt
-                    },
-                    t,
-                );
-                out.actions.push(HotkeyAction::Start {
-                    mode: Mode::Dictation,
-                    locked,
-                });
+                self.assume(if locked { SessionPhase::RecordingLocked } else { SessionPhase::RecordingPtt }, t);
+                out.actions.push(HotkeyAction::Start { mode: Mode::Dictation, locked });
                 self.swallow_if_regular(key, out);
                 return;
             }
@@ -1150,10 +1133,7 @@ mod tests {
     }
 
     fn toggle_sim() -> Sim {
-        Sim::new(&ShortcutBindings {
-            trigger: TriggerMode::Toggle,
-            ..ShortcutBindings::mac_defaults()
-        })
+        Sim::new(&ShortcutBindings { trigger: TriggerMode::Toggle, ..ShortcutBindings::mac_defaults() })
     }
 
     /// Simulates the controller: its phase follows the actions immediately.
@@ -1165,11 +1145,7 @@ mod tests {
 
     impl Sim {
         fn new(b: &ShortcutBindings) -> Self {
-            Self {
-                m: GestureMachine::new(b),
-                phase: Idle,
-                t: 1000,
-            }
+            Self { m: GestureMachine::new(b), phase: Idle, t: 1000 }
         }
         fn default() -> Self {
             Self::new(&ShortcutBindings::mac_defaults())
@@ -1194,14 +1170,7 @@ mod tests {
         }
         fn ev(&mut self, key: KeyName, down: bool, dt: u64) -> Outcome {
             self.t += dt;
-            let o = self.m.handle(
-                KeyEvent {
-                    key,
-                    down,
-                    t_ms: self.t,
-                },
-                self.phase,
-            );
+            let o = self.m.handle(KeyEvent { key, down, t_ms: self.t }, self.phase);
             self.apply(&o.actions);
             o
         }
@@ -1413,10 +1382,7 @@ mod tests {
         assert!(o.swallow);
         assert!(s.down("Space", 30).swallow, "autorepeat swallowed");
         assert!(s.up("Space", 50).swallow);
-        assert!(
-            s.up("Fn", 50).actions.is_empty(),
-            "locked now: releasing Fn does not finish"
-        );
+        assert!(s.up("Fn", 50).actions.is_empty(), "locked now: releasing Fn does not finish");
         assert_eq!(s.phase, RecordingLocked);
         // Fn again finishes the locked ask session.
         assert_eq!(s.down("Fn", 800).actions, vec![HotkeyAction::Finish]);
@@ -1427,12 +1393,7 @@ mod tests {
         let mut s = Sim::default();
         s.down("Fn", 0);
         let o = s.down("LeftShift", 300);
-        assert_eq!(
-            o.actions,
-            vec![HotkeyAction::SwitchMode {
-                mode: Mode::Translation
-            }]
-        );
+        assert_eq!(o.actions, vec![HotkeyAction::SwitchMode { mode: Mode::Translation }]);
         assert!(!o.swallow, "modifier events are never swallowed");
         s.up("LeftShift", 100);
         s.up("Fn", 20);
@@ -1542,12 +1503,7 @@ mod tests {
 
     #[test]
     fn multiple_dictation_bindings() {
-        let mut s = Sim::new(&bindings(
-            &["Fn", "Help", "RightOption"],
-            &["Fn+Space"],
-            &["Fn+LeftShift"],
-            &[],
-        ));
+        let mut s = Sim::new(&bindings(&["Fn", "Help", "RightOption"], &["Fn+Space"], &["Fn+LeftShift"], &[]));
         // Fn
         assert_eq!(s.down("Fn", 0).actions, start(Mode::Dictation, false));
         assert_eq!(s.up("Fn", 700).actions, vec![HotkeyAction::Finish]);
@@ -1653,51 +1609,16 @@ mod tests {
     fn lagging_controller_phase_does_not_confuse_machine() {
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
         // Controller keeps reporting Idle (it has not processed Start yet).
-        let o = m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: true,
-                t_ms: 0,
-            },
-            Idle,
-        );
+        let o = m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
         assert_eq!(o.actions, start(Mode::Dictation, false));
-        let o = m.handle(
-            KeyEvent {
-                key: "Space",
-                down: true,
-                t_ms: 100,
-            },
-            Idle,
-        );
+        let o = m.handle(KeyEvent { key: "Space", down: true, t_ms: 100 }, Idle);
         assert_eq!(o.actions, vec![HotkeyAction::SwitchMode { mode: Mode::Ask }]);
-        let o = m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: false,
-                t_ms: 200,
-            },
-            Idle,
-        );
+        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 200 }, Idle);
         assert!(o.actions.is_empty());
 
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: true,
-                t_ms: 0,
-            },
-            Idle,
-        );
-        let o = m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: false,
-                t_ms: 600,
-            },
-            RecordingPtt,
-        );
+        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
+        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 600 }, RecordingPtt);
         assert_eq!(o.actions, vec![HotkeyAction::Finish]);
     }
 
@@ -1705,22 +1626,8 @@ mod tests {
     fn rejected_start_still_gets_its_closing_action() {
         // Controller never left Idle (e.g. mic failure) and the grace period expired: release still finishes.
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: true,
-                t_ms: 0,
-            },
-            Idle,
-        );
-        let o = m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: false,
-                t_ms: 2000,
-            },
-            Idle,
-        );
+        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
+        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 2000 }, Idle);
         assert_eq!(o.actions, vec![HotkeyAction::Finish]);
     }
 
@@ -1728,22 +1635,8 @@ mod tests {
     fn controller_finished_on_its_own_means_release_is_inert() {
         // 20 minute auto-finish: controller is Processing when the user finally releases.
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: true,
-                t_ms: 0,
-            },
-            Idle,
-        );
-        let o = m.handle(
-            KeyEvent {
-                key: "Fn",
-                down: false,
-                t_ms: 5_000_000,
-            },
-            Processing,
-        );
+        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
+        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 5_000_000 }, Processing);
         assert!(o.actions.is_empty());
     }
 
@@ -1781,34 +1674,18 @@ mod tests {
     #[test]
     fn parse_bindings() {
         assert_eq!(parse_binding("Fn"), Some(vec![KeySpec::Key("Fn")]));
-        assert_eq!(
-            parse_binding("Fn+LeftShift"),
-            Some(vec![KeySpec::Key("Fn"), KeySpec::Key("LeftShift")])
-        );
+        assert_eq!(parse_binding("Fn+LeftShift"), Some(vec![KeySpec::Key("Fn"), KeySpec::Key("LeftShift")]));
         assert_eq!(
             parse_binding("Ctrl+Cmd+V"),
-            Some(vec![
-                KeySpec::Any(Family::Ctrl),
-                KeySpec::Any(Family::Cmd),
-                KeySpec::Key("V")
-            ])
+            Some(vec![KeySpec::Any(Family::Ctrl), KeySpec::Any(Family::Cmd), KeySpec::Key("V")])
         );
         assert_eq!(parse_binding("Left Shift"), Some(vec![KeySpec::Key("LeftShift")]));
         assert_eq!(parse_binding("right option"), Some(vec![KeySpec::Key("RightOption")]));
         assert_eq!(parse_binding("Help"), Some(vec![KeySpec::Key("Help")]));
-        assert_eq!(
-            parse_binding("fn+space"),
-            Some(vec![KeySpec::Key("Fn"), KeySpec::Key("Space")])
-        );
-        assert_eq!(
-            parse_binding("Cmd+ArrowUp"),
-            Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("Up")])
-        );
+        assert_eq!(parse_binding("fn+space"), Some(vec![KeySpec::Key("Fn"), KeySpec::Key("Space")]));
+        assert_eq!(parse_binding("Cmd+ArrowUp"), Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("Up")]));
         assert_eq!(parse_binding("Mouse4"), Some(vec![KeySpec::Key("Mouse4")]));
-        assert_eq!(
-            parse_binding("Cmd++"),
-            Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("=")])
-        );
+        assert_eq!(parse_binding("Cmd++"), Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("=")]));
         assert_eq!(parse_binding("F13"), Some(vec![KeySpec::Key("F13")]));
         assert_eq!(parse_binding(""), None);
         assert_eq!(parse_binding("Fn+"), None);
@@ -1891,32 +1768,14 @@ mod tests {
     fn flags_changed_interpretation() {
         assert_eq!(modifier_transition(63, FLAG_FN), Some(("Fn", true)));
         assert_eq!(modifier_transition(63, 0), Some(("Fn", false)));
-        assert_eq!(
-            modifier_transition(56, FLAG_SHIFT | DEV_LSHIFT),
-            Some(("LeftShift", true))
-        );
+        assert_eq!(modifier_transition(56, FLAG_SHIFT | DEV_LSHIFT), Some(("LeftShift", true)));
         assert_eq!(modifier_transition(56, 0), Some(("LeftShift", false)));
         // right shift still held after left shift was released
-        assert_eq!(
-            modifier_transition(56, FLAG_SHIFT | DEV_RSHIFT),
-            Some(("LeftShift", false))
-        );
-        assert_eq!(
-            modifier_transition(60, FLAG_SHIFT | DEV_RSHIFT),
-            Some(("RightShift", true))
-        );
-        assert_eq!(
-            modifier_transition(61, FLAG_OPTION | DEV_ROPT),
-            Some(("RightOption", true))
-        );
-        assert_eq!(
-            modifier_transition(62, FLAG_CTRL | DEV_RCTRL),
-            Some(("RightCtrl", true))
-        );
-        assert_eq!(
-            modifier_transition(54, FLAG_CMD | DEV_RCMD | FLAG_FN),
-            Some(("RightCmd", true))
-        );
+        assert_eq!(modifier_transition(56, FLAG_SHIFT | DEV_RSHIFT), Some(("LeftShift", false)));
+        assert_eq!(modifier_transition(60, FLAG_SHIFT | DEV_RSHIFT), Some(("RightShift", true)));
+        assert_eq!(modifier_transition(61, FLAG_OPTION | DEV_ROPT), Some(("RightOption", true)));
+        assert_eq!(modifier_transition(62, FLAG_CTRL | DEV_RCTRL), Some(("RightCtrl", true)));
+        assert_eq!(modifier_transition(54, FLAG_CMD | DEV_RCMD | FLAG_FN), Some(("RightCmd", true)));
         // synthetic event without device bits
         assert_eq!(modifier_transition(58, FLAG_OPTION), Some(("LeftOption", true)));
         // caps lock is not tracked

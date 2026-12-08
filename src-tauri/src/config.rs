@@ -33,19 +33,13 @@ pub fn load_with(data_dir: &Path, vault: &Vault) -> Settings {
     secrets::overlay(&mut s, &stored);
     if !from_file.is_empty() {
         if vault.is_available() {
-            log::info!(
-                "migrating {} plaintext secret(s) from settings.json to the credential store",
-                from_file.len()
-            );
+            log::info!("migrating {} plaintext secret(s) from settings.json to the credential store", from_file.len());
             // save_with writes the keychain first (verified) and only then blanks the file.
             if let Err(e) = save_with(data_dir, &s, vault) {
                 log::warn!("secret migration failed: {e:#}");
             }
         } else {
-            log::warn!(
-                "credential store unavailable; {} secret(s) stay in settings.json",
-                from_file.len()
-            );
+            log::warn!("credential store unavailable; {} secret(s) stay in settings.json", from_file.len());
         }
     }
     s
@@ -130,8 +124,7 @@ pub(crate) fn drop_fn_bindings(b: &mut ShortcutBindings) -> bool {
     let mut changed = false;
     let defaults = ShortcutBindings::windows_defaults();
     let uses_fn = |x: &String| {
-        x.split('+')
-            .any(|k| k.trim().eq_ignore_ascii_case("fn") || k.trim().eq_ignore_ascii_case("globe"))
+        x.split('+').any(|k| k.trim().eq_ignore_ascii_case("fn") || k.trim().eq_ignore_ascii_case("globe"))
     };
     for (list, default) in [
         (&mut b.dictation, defaults.dictation),
@@ -243,11 +236,7 @@ pub fn sanitize(s: &mut Settings) {
             ep.model = def.model.clone();
         }
     }
-    for value in [
-        &mut s.llm.cloudflare.account_id,
-        &mut s.llm.cloudflare.api_key,
-        &mut s.llm.cloudflare.model,
-    ] {
+    for value in [&mut s.llm.cloudflare.account_id, &mut s.llm.cloudflare.api_key, &mut s.llm.cloudflare.model] {
         *value = value.trim().to_string();
     }
     if s.llm.cloudflare.model.is_empty() {

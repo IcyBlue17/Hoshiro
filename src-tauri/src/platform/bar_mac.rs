@@ -29,13 +29,8 @@ struct BarState {
     poller_running: bool,
 }
 
-static STATE: Mutex<BarState> = Mutex::new(BarState {
-    rects: Vec::new(),
-    frame: None,
-    visible: false,
-    interactive: false,
-    poller_running: false,
-});
+static STATE: Mutex<BarState> =
+    Mutex::new(BarState { rects: Vec::new(), frame: None, visible: false, interactive: false, poller_running: false });
 
 fn run_on_main(app: &AppHandle, f: impl FnOnce() + Send + 'static) {
     if is_main_thread() {
@@ -100,8 +95,7 @@ pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
     if is_main_thread() {
         task();
     } else {
-        app.run_on_main_thread(task)
-            .map_err(|e| anyhow::anyhow!("run_on_main_thread: {e}"))?;
+        app.run_on_main_thread(task).map_err(|e| anyhow::anyhow!("run_on_main_thread: {e}"))?;
     }
     match rx.recv_timeout(Duration::from_secs(5)) {
         Ok(r) => r,
@@ -176,11 +170,8 @@ unsafe fn position(win: *mut NSWindow) {
     };
     let vf = screen.visibleFrame();
     let size = window.frame().size;
-    let (x, y) = bottom_center_origin(
-        (vf.origin.x, vf.origin.y, vf.size.width, vf.size.height),
-        size.width,
-        BOTTOM_GAP,
-    );
+    let (x, y) =
+        bottom_center_origin((vf.origin.x, vf.origin.y, vf.size.width, vf.size.height), size.width, BOTTOM_GAP);
     window.setFrameOrigin(NSPoint::new(x, y));
     STATE.lock().frame = Some((x, y, size.width, size.height));
 }
@@ -251,9 +242,7 @@ fn ensure_poller(app: &AppHandle) {
         st.poller_running = true;
     }
     let app = app.clone();
-    let spawned = std::thread::Builder::new()
-        .name("hoshiro-bar-hit-test".into())
-        .spawn(move || poll_loop(app));
+    let spawned = std::thread::Builder::new().name("hoshiro-bar-hit-test".into()).spawn(move || poll_loop(app));
     if let Err(e) = spawned {
         log::error!("failed to start the bar hit-test poller: {e}");
         STATE.lock().poller_running = false;

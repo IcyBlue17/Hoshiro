@@ -11,11 +11,7 @@ pub fn init(app: &AppHandle) {
 
 pub fn tokens(v: &Value) -> (Option<u64>, Option<u64>) {
     let number = |paths: &[&str]| paths.iter().find_map(|p| v.pointer(p).and_then(Value::as_u64));
-    let mut input = number(&[
-        "/usage/prompt_tokens",
-        "/usage/input_tokens",
-        "/usageMetadata/promptTokenCount",
-    ]);
+    let mut input = number(&["/usage/prompt_tokens", "/usage/input_tokens", "/usageMetadata/promptTokenCount"]);
     // Anthropic reports cache reads/writes separately from ordinary input tokens.
     if v.pointer("/usage/input_tokens").is_some() {
         input = input.map(|n| {
@@ -23,11 +19,8 @@ pub fn tokens(v: &Value) -> (Option<u64>, Option<u64>) {
                 + number(&["/usage/cache_creation_input_tokens"]).unwrap_or(0)
         });
     }
-    let mut output = number(&[
-        "/usage/completion_tokens",
-        "/usage/output_tokens",
-        "/usageMetadata/candidatesTokenCount",
-    ]);
+    let mut output =
+        number(&["/usage/completion_tokens", "/usage/output_tokens", "/usageMetadata/candidatesTokenCount"]);
     if let Some(thoughts) = number(&["/usageMetadata/thoughtsTokenCount"]) {
         output = Some(output.unwrap_or(0) + thoughts);
     }
@@ -100,9 +93,7 @@ pub fn record(provider: &str, model: &str, response: &Value, audio: f64) {
     let Some(app) = APP.get() else { return };
     let (input, output) = tokens(response);
     if let Err(e) =
-        app.state::<AppState>()
-            .db
-            .record_usage_cached(provider, model, input, output, cached_tokens(response), audio)
+        app.state::<AppState>().db.record_usage_cached(provider, model, input, output, cached_tokens(response), audio)
     {
         log::warn!("cannot record usage: {e:#}");
     }
@@ -142,14 +133,8 @@ mod tests {
     #[test]
     fn cached_tokens_variants() {
         assert_eq!(cached_tokens(&json!({"usage":{"cache_read_input_tokens":5}})), Some(5));
-        assert_eq!(
-            cached_tokens(&json!({"usage":{"prompt_tokens_details":{"cached_tokens":8}}})),
-            Some(8)
-        );
-        assert_eq!(
-            cached_tokens(&json!({"usageMetadata":{"cachedContentTokenCount":3}})),
-            Some(3)
-        );
+        assert_eq!(cached_tokens(&json!({"usage":{"prompt_tokens_details":{"cached_tokens":8}}})), Some(8));
+        assert_eq!(cached_tokens(&json!({"usageMetadata":{"cachedContentTokenCount":3}})), Some(3));
         assert_eq!(cached_tokens(&json!({})), None);
     }
 

@@ -47,9 +47,7 @@ fn device_volume(id: &str) -> Option<IAudioEndpointVolume> {
 }
 
 pub fn restore(state: &Muted) {
-    let Some(vol) = device_volume(&state.device_id) else {
-        return;
-    };
+    let Some(vol) = device_volume(&state.device_id) else { return };
     unsafe {
         // Only undo our own change.
         if vol.GetMute().is_ok_and(|m| m.as_bool()) {

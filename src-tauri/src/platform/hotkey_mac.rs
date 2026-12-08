@@ -117,14 +117,7 @@ impl Shared {
                             });
                         let missed_up = down && held == key;
                         if stale || missed_up {
-                            let o = m.handle(
-                                KeyEvent {
-                                    key: held,
-                                    down: false,
-                                    t_ms: now,
-                                },
-                                phase,
-                            );
+                            let o = m.handle(KeyEvent { key: held, down: false, t_ms: now }, phase);
                             actions.extend(o.actions);
                         }
                     }
@@ -157,14 +150,7 @@ impl Shared {
             let mut m = self.machine.lock();
             for held in m.held_keys().to_vec() {
                 if !physically_down(held, flags) {
-                    let o = m.handle(
-                        KeyEvent {
-                            key: held,
-                            down: false,
-                            t_ms: now,
-                        },
-                        phase,
-                    );
+                    let o = m.handle(KeyEvent { key: held, down: false, t_ms: now }, phase);
                     actions.extend(o.actions);
                 }
             }
@@ -298,11 +284,7 @@ impl Driver {
             .map_err(|e| anyhow::anyhow!("failed to spawn hotkey worker: {e}"))?;
 
         log::info!("hotkey engine started");
-        Ok(Self {
-            shared,
-            run_loop,
-            tap_thread: Some(tap_thread),
-        })
+        Ok(Self { shared, run_loop, tap_thread: Some(tap_thread) })
     }
 
     pub fn update_bindings(&self, bindings: ShortcutBindings) {
