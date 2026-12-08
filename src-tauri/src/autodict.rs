@@ -10,10 +10,10 @@ fn is_latin_word(c: char) -> bool {
 }
 
 const COMMON: &[&str] = &[
-    "the", "be", "to", "of", "and", "a", "in", "that", "have", "i", "it", "for", "not", "on", "with", "he", "as", "you",
-    "do", "at", "this", "but", "his", "by", "from", "they", "we", "say", "her", "she", "or", "an", "will", "my", "one",
-    "all", "would", "there", "their", "what", "so", "up", "out", "if", "about", "who", "get", "which", "go", "me",
-    "when", "make", "can", "like", "time", "no", "just", "him", "know", "take", "people", "into", "year", "your",
+    "the", "be", "to", "of", "and", "a", "in", "that", "have", "i", "it", "for", "not", "on", "with", "he", "as",
+    "you", "do", "at", "this", "but", "his", "by", "from", "they", "we", "say", "her", "she", "or", "an", "will", "my",
+    "one", "all", "would", "there", "their", "what", "so", "up", "out", "if", "about", "who", "get", "which", "go",
+    "me", "when", "make", "can", "like", "time", "no", "just", "him", "know", "take", "people", "into", "year", "your",
     "good", "some", "could", "them", "see", "other", "than", "then", "now", "look", "only", "come", "its", "over",
     "think", "also", "back", "after", "use", "two", "how", "our", "work", "first", "well", "way", "even", "new",
     "want", "because", "any", "these", "give", "day", "most", "us", "is", "are", "was", "were", "been", "has", "had",
@@ -50,15 +50,23 @@ fn find_sub(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
 pub fn edited_region(inserted: &str, field: &str) -> Option<String> {
     let ins: Vec<char> = inserted.trim().chars().collect();
     let fld: Vec<char> = field.chars().collect();
-    if ins.len() < 6 { return None; }
+    if ins.len() < 6 {
+        return None;
+    }
     let k = (ins.len() / 3).clamp(2, 8);
     let start = find_sub(&fld, &ins[..k], 0)?;
-    if find_sub(&fld, &ins[..k], start + 1).is_some() { return None; }
+    if find_sub(&fld, &ins[..k], start + 1).is_some() {
+        return None;
+    }
     let tail = &ins[ins.len() - k..];
     let end = find_sub(&fld, tail, start + k)?;
-    if find_sub(&fld, tail, end + 1).is_some() { return None; }
+    if find_sub(&fld, tail, end + 1).is_some() {
+        return None;
+    }
     let region = &fld[start..end + k];
-    if region.len() > ins.len() * 2 + 100 { return None; }
+    if region.len() > ins.len() * 2 + 100 {
+        return None;
+    }
     Some(region.iter().collect())
 }
 
@@ -140,9 +148,17 @@ mod tests {
 
     #[test]
     fn anchored_edits_do_not_capture_unrelated_fields() {
-        assert_eq!(edited_region("请把今天安排的三项任务做完之后发给我", "前文。请把今天安排的两项任务做完之后发给我。后文").as_deref(), Some("请把今天安排的两项任务做完之后发给我"));
+        assert_eq!(
+            edited_region("请把今天安排的三项任务做完之后发给我", "前文。请把今天安排的两项任务做完之后发给我。后文")
+                .as_deref(),
+            Some("请把今天安排的两项任务做完之后发给我")
+        );
         assert!(edited_region("please open the dashboard now", "unrelated field").is_none());
-        assert!(edited_region("please open the dashboard now", "please open the dashboard now; please open the dashboard now").is_none());
+        assert!(edited_region(
+            "please open the dashboard now",
+            "please open the dashboard now; please open the dashboard now"
+        )
+        .is_none());
     }
 
     #[test]

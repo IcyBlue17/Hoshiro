@@ -86,11 +86,11 @@ export function shortcutLabel(s: Shortcut): string {
 }
 
 /** "[[fn]]" style label for bar hints. */
-export function normalizeKey(key: string): string {
+function normalizeKey(key: string): string {
   return key.replace(/^(Left|Right)(Shift|Ctrl|Option|Cmd)$/, "$2");
 }
 
-export function normalizedCombo(s: Shortcut): string {
+function normalizedCombo(s: Shortcut): string {
   return splitShortcut(s).map(normalizeKey).sort().join("+");
 }
 

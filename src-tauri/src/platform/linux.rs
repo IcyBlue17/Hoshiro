@@ -90,8 +90,18 @@ fn create_device() -> anyhow::Result<evdev::uinput::VirtualDevice> {
     use evdev::{AttributeSet, KeyCode};
     let mut keys = AttributeSet::<KeyCode>::new();
     for code in [
-        KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_LEFTALT, KEY_RIGHTCTRL, KEY_RIGHTALT, KEY_LEFTMETA,
-        KEY_RIGHTMETA, KEY_C, KEY_V, KEY_INSERT, KEY_MASK,
+        KEY_LEFTCTRL,
+        KEY_LEFTSHIFT,
+        KEY_RIGHTSHIFT,
+        KEY_LEFTALT,
+        KEY_RIGHTCTRL,
+        KEY_RIGHTALT,
+        KEY_LEFTMETA,
+        KEY_RIGHTMETA,
+        KEY_C,
+        KEY_V,
+        KEY_INSERT,
+        KEY_MASK,
     ] {
         keys.insert(KeyCode::new(code));
     }
@@ -619,7 +629,13 @@ mod tests {
     #[test]
     fn modifier_bits_are_distinct() {
         let codes = [
-            KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_LEFTALT, KEY_RIGHTALT, KEY_LEFTMETA,
+            KEY_LEFTCTRL,
+            KEY_RIGHTCTRL,
+            KEY_LEFTSHIFT,
+            KEY_RIGHTSHIFT,
+            KEY_LEFTALT,
+            KEY_RIGHTALT,
+            KEY_LEFTMETA,
             KEY_RIGHTMETA,
         ];
         let mut all = 0;

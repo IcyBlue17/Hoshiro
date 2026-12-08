@@ -26,9 +26,3 @@ export const IS_PC = !IS_MAC;
 
 /** Name of the Cmd-family key on this platform's keyboards. */
 export const SUPER_KEY = IS_LINUX ? "Super" : "Win";
-
-/** Pick the copy / value for the current platform (`linux` falls back to `win`). */
-export function byPlatform<T>(values: { mac: T; win: T; linux?: T }): T {
-  if (IS_LINUX) return values.linux ?? values.win;
-  return IS_WINDOWS ? values.win : values.mac;
-}

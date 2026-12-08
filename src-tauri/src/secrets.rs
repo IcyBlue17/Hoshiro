@@ -34,7 +34,8 @@ impl Secrets {
         serde_json::to_string(&self.0).unwrap_or_else(|_| "{}".into())
     }
     pub fn from_blob(blob: &str) -> Result<Self, String> {
-        let map: BTreeMap<String, String> = serde_json::from_str(blob).map_err(|_| "keychain blob is not valid JSON".to_string())?;
+        let map: BTreeMap<String, String> =
+            serde_json::from_str(blob).map_err(|_| "keychain blob is not valid JSON".to_string())?;
         Ok(Self(map.into_iter().filter(|(_, v)| !v.is_empty()).collect()))
     }
 }
@@ -325,7 +326,11 @@ pub mod fake {
     impl SecretStore for FakeStore {
         fn get(&self) -> Result<Option<String>, String> {
             let s = self.0.lock();
-            if s.fail_get { Err("denied".into()) } else { Ok(s.blob.clone()) }
+            if s.fail_get {
+                Err("denied".into())
+            } else {
+                Ok(s.blob.clone())
+            }
         }
         fn set(&self, blob: &str) -> Result<(), String> {
             let mut s = self.0.lock();

@@ -158,8 +158,7 @@ pub async fn run(app: &AppHandle, manual: bool) -> anyhow::Result<PersonalProfil
             bail!("可用于分析的完整记录不足 3 条");
         }
         let ids: Vec<_> = samples.iter().map(|(id, _)| id.clone()).collect();
-        let raw =
-            llm::complete(job_provider, &job_ep, SYSTEM, &user, true, 120, job_effort).await?;
+        let raw = llm::complete(job_provider, &job_ep, SYSTEM, &user, true, 120, job_effort).await?;
         let learned: Learned =
             serde_json::from_str(&llm::clean_output(&raw)).context("个性化模型没有返回约定的 JSON")?;
         p.verbal_tics = learned.verbal_tics;
@@ -214,8 +213,7 @@ mod tests {
     #[test]
     fn schedule_thresholds_and_jitter_survive_restarts() {
         let now = Utc::now();
-        let mut p = PersonalProfile::default();
-        p.pending_sessions = 9;
+        let mut p = PersonalProfile { pending_sessions: 9, ..Default::default() };
         assert!(!eligible(&p, false, now));
         assert!(eligible(&p, true, now));
         p.pending_sessions = 10;
@@ -237,8 +235,7 @@ mod tests {
 
     #[test]
     fn resolves_personalization_model() {
-        let mut cfg = LlmConfig::default();
-        cfg.provider = LlmProvider::Anthropic;
+        let mut cfg = LlmConfig { provider: LlmProvider::Anthropic, ..Default::default() };
         cfg.anthropic.api_key = "ak".into();
         cfg.gemini.api_key = "gk".into();
         cfg.personalization.reasoning_effort = "high".into();
@@ -246,7 +243,10 @@ mod tests {
         cfg.personalization.model = "gemini-3-pro".into();
         // Follows rewrite: ignores the custom provider/model.
         let (p, ep, e) = resolve_llm(&cfg).unwrap();
-        assert_eq!((p, ep.api_key.as_str(), ep.model.as_str(), e), (LlmProvider::Anthropic, "ak", "claude-haiku-5-5", llm::Effort::High));
+        assert_eq!(
+            (p, ep.api_key.as_str(), ep.model.as_str(), e),
+            (LlmProvider::Anthropic, "ak", "claude-haiku-5-5", llm::Effort::High)
+        );
         cfg.personalization.follow_rewrite = false;
         let (p, ep, _) = resolve_llm(&cfg).unwrap();
         assert_eq!((p, ep.api_key.as_str(), ep.model.as_str()), (LlmProvider::Gemini, "gk", "gemini-3-pro"));
@@ -259,10 +259,12 @@ mod tests {
 
     #[test]
     fn validates_unicode_limits_and_deduplicates() {
-        let mut p = PersonalProfile::default();
-        p.vocabulary = vec![" Tauri ".into(), "tauri".into(), "字".repeat(33)];
-        p.verbal_tics = (0..40).map(|n| format!("词{n}")).collect();
-        p.prompt_addendum = "字".repeat(1300);
+        let mut p = PersonalProfile {
+            vocabulary: vec![" Tauri ".into(), "tauri".into(), "字".repeat(33)],
+            verbal_tics: (0..40).map(|n| format!("词{n}")).collect(),
+            prompt_addendum: "字".repeat(1300),
+            ..Default::default()
+        };
         sanitize(&mut p);
         assert_eq!(p.vocabulary, vec!["Tauri"]);
         assert_eq!(p.verbal_tics.len(), 30);

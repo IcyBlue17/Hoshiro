@@ -62,7 +62,17 @@ pub fn classify_device(name: &str) -> &'static str {
         "virtual"
     } else if has(&["airpods", "bluetooth", "buds", "beats", "wh-1000", "wf-1000", "powerbeats"]) {
         "bluetooth"
-    } else if has(&["macbook", "built-in", "builtin", "内建", "内置", "imac", "mac mini", "mac studio", "studio display"]) {
+    } else if has(&[
+        "macbook",
+        "built-in",
+        "builtin",
+        "内建",
+        "内置",
+        "imac",
+        "mac mini",
+        "mac studio",
+        "studio display",
+    ]) {
         "builtin"
     } else if has(&["usb"]) {
         "usb"
@@ -168,7 +178,7 @@ fn frame_db(frame: &[i16]) -> f32 {
 impl Processor {
     pub fn new(in_rate: u32, sink: Arc<dyn RecorderSink>, cfg: ChunkConfig) -> Self {
         let mut recent_db = VecDeque::with_capacity(NOISE_WINDOW_FRAMES + 1);
-        recent_db.extend(std::iter::repeat(-60.0).take(NOISE_WINDOW_FRAMES));
+        recent_db.extend(std::iter::repeat_n(-60.0, NOISE_WINDOW_FRAMES));
         Self {
             sink,
             resampler: Resampler::new(in_rate, TARGET_SAMPLE_RATE),
@@ -290,7 +300,6 @@ struct Session {
     stream_thread: JoinHandle<()>,
     msg_tx: Sender<Msg>,
     worker: JoinHandle<()>,
-    failed: Arc<AtomicBool>,
 }
 
 pub struct Recorder {
@@ -364,13 +373,12 @@ impl Recorder {
         };
 
         let failed = Arc::new(AtomicBool::new(false));
-        let worker_failed = failed.clone();
         let worker = std::thread::Builder::new()
             .name("hoshiro-audio-dsp".into())
-            .spawn(move || worker_main(rate, sink, msg_rx, worker_failed))
+            .spawn(move || worker_main(rate, sink, msg_rx, failed))
             .context("spawn audio worker")?;
 
-        *guard = Some(Session { stop_stream: stop_tx, stream_thread, msg_tx, worker, failed });
+        *guard = Some(Session { stop_stream: stop_tx, stream_thread, msg_tx, worker });
         Ok(())
     }
 
@@ -395,10 +403,6 @@ impl Recorder {
         if let Some(session) = self.inner.lock().take() {
             shutdown(session, true);
         }
-    }
-
-    pub fn is_recording(&self) -> bool {
-        self.inner.lock().as_ref().map(|s| !s.failed.load(Ordering::Relaxed)).unwrap_or(false)
     }
 }
 
@@ -532,14 +536,19 @@ fn open_stream(device: &cpal::Device, tx: Sender<Msg>) -> anyhow::Result<(cpal::
     Ok((stream, rate, channels, format))
 }
 
-fn build<T>(device: &cpal::Device, config: &cpal::StreamConfig, channels: usize, tx: Sender<Msg>) -> anyhow::Result<cpal::Stream>
+fn build<T>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    channels: usize,
+    tx: Sender<Msg>,
+) -> anyhow::Result<cpal::Stream>
 where
     T: SizedSample + Send + 'static,
     f32: FromSample<T>,
 {
     let err_tx = tx.clone();
     let stream = device.build_input_stream(
-        config.clone(),
+        *config,
         move |data: &[T], _| {
             let mono: Vec<f32> = if channels == 1 {
                 data.iter().map(|s| s.to_sample::<f32>()).collect()

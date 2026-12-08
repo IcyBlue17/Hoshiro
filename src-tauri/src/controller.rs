@@ -145,11 +145,15 @@ impl RecorderSink for Sink {
     }
 
     fn on_pcm(&self, samples: &[i16]) {
-        if let Some(tx) = self.stream.lock().as_ref() { let _ = tx.send(samples.to_vec()); }
+        if let Some(tx) = self.stream.lock().as_ref() {
+            let _ = tx.send(samples.to_vec());
+        }
     }
 
     fn on_chunk(&self, chunk: AudioChunk) {
-        if self.asr.streaming() { return; }
+        if self.asr.streaming() {
+            return;
+        }
         if chunk.samples.len() < MIN_CHUNK_SAMPLES {
             return;
         }
@@ -262,7 +266,10 @@ impl Controller {
                 if self.session.as_ref().is_some_and(|s| s.id == session_id) {
                     log::error!("[{}] microphone failed mid-recording: {message}", short_id(&session_id));
                     pipeline::play(&self.app, Sound::Error);
-                    alert("mic_unavailable", "麦克风不可用", "error").desc(message).duration(Some(6000)).show(&self.app);
+                    alert("mic_unavailable", "麦克风不可用", "error")
+                        .desc(message)
+                        .duration(Some(6000))
+                        .show(&self.app);
                     self.finish().await;
                 }
             }
@@ -377,7 +384,11 @@ impl Controller {
             .unwrap_or_default();
         let stream = Arc::new(Mutex::new(None));
         if settings.asr.streaming() {
-            let (tx, task) = crate::providers::streaming::start(settings.asr.clone(), settings.selected_languages.clone(), words.clone());
+            let (tx, task) = crate::providers::streaming::start(
+                settings.asr.clone(),
+                settings.selected_languages.clone(),
+                words.clone(),
+            );
             *stream.lock() = Some(tx);
             chunks.lock().push((0, task));
         }
@@ -452,7 +463,11 @@ impl Controller {
             }
         });
 
-        log::info!("[{tag}] recording started mode={} locked={locked} (+{} ms)", mode.as_str(), t0.elapsed().as_millis());
+        log::info!(
+            "[{tag}] recording started mode={} locked={locked} (+{} ms)",
+            mode.as_str(),
+            t0.elapsed().as_millis()
+        );
         self.session = Some(Session {
             stream,
             asr: settings.asr.clone(),
@@ -648,14 +663,7 @@ impl Controller {
         }
         self.push_stash(stored);
 
-        let input = ProcessInput {
-            row,
-            ctx,
-            settings,
-            transcripts: Transcripts::Live(handles),
-            deliver: true,
-            store,
-        };
+        let input = ProcessInput { row, ctx, settings, transcripts: Transcripts::Live(handles), deliver: true, store };
         log::debug!("[{tag}] finish handled in {} ms", t_finish.elapsed().as_millis());
         self.spawn_processing(input);
     }
@@ -822,9 +830,7 @@ impl Controller {
                 crate::types::TriggerMode::Toggle => format!("按一下 [[{label}]] 开始说话，再按一下结束"),
                 _ => format!("按住 [[{label}]] 说话，双击 [[{label}]] 进入免提模式"),
             };
-            alert("hint", text, "info")
-                .duration(Some(3500))
-                .show(&self.app);
+            alert("hint", text, "info").duration(Some(3500)).show(&self.app);
         }
     }
 
@@ -837,7 +843,11 @@ impl Controller {
         let mut text = self.state().last_text.lock().clone();
         if text.is_none() {
             let db = self.state().db.clone();
-            text = tauri::async_runtime::spawn_blocking(move || db.last_completed_text()).await.ok().and_then(|r| r.ok()).flatten();
+            text = tauri::async_runtime::spawn_blocking(move || db.last_completed_text())
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .flatten();
         }
         let Some(text) = text else {
             alert("no_last", "没有可粘贴的转录", "info").duration(Some(2500)).show(&self.app);
@@ -891,10 +901,13 @@ impl Controller {
             "open_settings" => notify::navigate(&self.app, "settings"),
             "open_history" => notify::navigate(&self.app, "history"),
             "open_mic_settings" => {
-                let _ = tauri::async_runtime::spawn_blocking(|| permissions::open_settings(PermissionKind::Microphone)).await;
+                let _ = tauri::async_runtime::spawn_blocking(|| permissions::open_settings(PermissionKind::Microphone))
+                    .await;
             }
             "quit_typeless" => {
-                let _ = tauri::async_runtime::spawn_blocking(|| permissions::terminate_app(importer::TYPELESS_BUNDLE_ID)).await;
+                let _ =
+                    tauri::async_runtime::spawn_blocking(|| permissions::terminate_app(importer::TYPELESS_BUNDLE_ID))
+                        .await;
             }
             "cancel_processing" => self.cancel().await,
             "dismiss" => {}
@@ -933,7 +946,9 @@ impl Controller {
             .await
             .ok()
             .flatten()
-            .unwrap_or_else(|| make_row(&stored.id, stored.mode, &stored.ctx, stored.duration_secs, &stored.created_at, "processing"));
+            .unwrap_or_else(|| {
+                make_row(&stored.id, stored.mode, &stored.ctx, stored.duration_secs, &stored.created_at, "processing")
+            });
         row.status = "processing".into();
         row.error_message = None;
         if store {

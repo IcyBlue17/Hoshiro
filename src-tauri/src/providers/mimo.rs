@@ -86,8 +86,11 @@ async fn send_once(url: &str, key: &str, body: &[u8], model: &str, audio_secs: f
     if !status.is_success() {
         return Err(status_failure(PROVIDER, status.as_u16(), &text));
     }
-    let v: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|_| Failure { message: "MiMo 返回了无法解析的响应".into(), retryable: false, status: Some(status.as_u16()) })?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| Failure {
+        message: "MiMo 返回了无法解析的响应".into(),
+        retryable: false,
+        status: Some(status.as_u16()),
+    })?;
     crate::usage::record("MiMo", model, &v, audio_secs);
     Ok(extract_content(&v))
 }
@@ -95,11 +98,9 @@ async fn send_once(url: &str, key: &str, body: &[u8], model: &str, audio_secs: f
 fn extract_content(v: &serde_json::Value) -> String {
     match v.pointer("/choices/0/message/content") {
         Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Array(parts)) => parts
-            .iter()
-            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
-            .collect::<Vec<_>>()
-            .join(""),
+        Some(serde_json::Value::Array(parts)) => {
+            parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("")
+        }
         _ => String::new(),
     }
 }
@@ -117,7 +118,8 @@ pub fn clean_transcript(raw: &str) -> String {
         if s.starts_with('<') {
             if let Some(end) = s.find('>') {
                 let tag = &s[1..end];
-                if end <= 24 && !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || "_/|- ".contains(c)) {
+                if end <= 24 && !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || "_/|- ".contains(c))
+                {
                     s = s[end + 1..].trim_start().to_string();
                 }
             }
@@ -125,7 +127,10 @@ pub fn clean_transcript(raw: &str) -> String {
         if s.ends_with('>') {
             if let Some(start) = s.rfind('<') {
                 let tag = &s[start + 1..s.len() - 1];
-                if s.len() - start <= 24 && !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || "_/|- ".contains(c)) {
+                if s.len() - start <= 24
+                    && !tag.is_empty()
+                    && tag.chars().all(|c| c.is_ascii_alphanumeric() || "_/|- ".contains(c))
+                {
                     s = s[..start].trim_end().to_string();
                 }
             }
@@ -227,12 +232,10 @@ mod tests {
     #[tokio::test]
     async fn retries_5xx_once_and_sends_expected_request() {
         use crate::providers::http::testserver::serve;
-        let (base, seen) = serve(vec![
-            (503, "{}"),
-            (200, r#"{"choices":[{"message":{"content":" \"你好，世界\" "}}]}"#),
-        ])
-        .await;
-        let cfg = MimoAsrConfig { api_key: "sk-test".into(), base_url: format!("{base}/v1/"), model: "mimo-v2.5-asr".into() };
+        let (base, seen) =
+            serve(vec![(503, "{}"), (200, r#"{"choices":[{"message":{"content":" \"你好，世界\" "}}]}"#)]).await;
+        let cfg =
+            MimoAsrConfig { api_key: "sk-test".into(), base_url: format!("{base}/v1/"), model: "mimo-v2.5-asr".into() };
         let wav = crate::audio::wav::encode_wav(&[1000i16; 1600], 16_000);
         let text = transcribe(&cfg, wav, "zh").await.unwrap();
         assert_eq!(text, "你好，世界");

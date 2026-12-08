@@ -222,9 +222,8 @@ fn scan(shared: &Arc<Shared>) -> (usize, usize) {
                 shared.readers.fetch_add(1, Ordering::AcqRel);
                 let s = shared.clone();
                 let p = path.clone();
-                let spawned = std::thread::Builder::new()
-                    .name("hoshiro-evdev".into())
-                    .spawn(move || reader_main(s, p, *dev));
+                let spawned =
+                    std::thread::Builder::new().name("hoshiro-evdev".into()).spawn(move || reader_main(s, p, *dev));
                 match spawned {
                     Ok(_) => {
                         log::info!("listening to {} ({name})", path.display());

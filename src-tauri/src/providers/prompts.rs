@@ -226,6 +226,7 @@ EXAMPLES
 {"action":"replace","text":"Could you send me the file when you get a chance? Thanks!"}
 "#;
 
+#[cfg(test)]
 pub fn system_prompt(mode: Mode, smart_formatting: bool) -> String {
     system_prompt_for(mode, smart_formatting, false)
 }
@@ -297,7 +298,9 @@ pub fn language_name(code: &str) -> String {
 
 fn language_hint(code: &str) -> Option<&'static str> {
     match code.trim().to_lowercase().as_str() {
-        "zh-cn" | "zh-hans" | "zh" => Some("Write Chinese in Simplified characters (简体中文) with mainland-China usage."),
+        "zh-cn" | "zh-hans" | "zh" => {
+            Some("Write Chinese in Simplified characters (简体中文) with mainland-China usage.")
+        }
         "zh-tw" => Some("Write Chinese in Traditional characters (繁體中文) with Taiwan usage and vocabulary."),
         "zh-hk" | "zh-hant" => Some("Write Chinese in Traditional characters (繁體中文) with Hong Kong usage."),
         "en-us" | "en" => Some("Write English with American spelling."),
@@ -311,7 +314,18 @@ fn language_hint(code: &str) -> Option<&'static str> {
 /// Keep the user's text from closing our delimiter tags.
 fn defang(text: &str) -> String {
     let mut s = text.to_string();
-    for tag in ["transcript", "instruction", "selected_text", "context", "dictionary", "custom_instructions", "language", "translate_to", "personal_profile", "length"] {
+    for tag in [
+        "transcript",
+        "instruction",
+        "selected_text",
+        "context",
+        "dictionary",
+        "custom_instructions",
+        "language",
+        "translate_to",
+        "personal_profile",
+        "length",
+    ] {
         s = s.replace(&format!("</{tag}>"), &format!("< /{tag}>"));
         s = s.replace(&format!("<{tag}>"), &format!("< {tag}>"));
     }
@@ -419,7 +433,13 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
     }
     if req.mode != Mode::Ask {
         let n = req.transcript.chars().count();
-        let tier = if n > 150 || req.duration_secs > 30.0 { "long" } else if n > 50 { "medium" } else { "short" };
+        let tier = if n > 150 || req.duration_secs > 30.0 {
+            "long"
+        } else if n > 50 {
+            "medium"
+        } else {
+            "short"
+        };
         parts.push(format!("<length>{tier}; {n} characters; {:.1} seconds</length>", req.duration_secs));
     }
     match req.mode {
@@ -430,7 +450,8 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
             parts.push(format!("<transcript>\n{}\n</transcript>", defang(req.transcript.trim())));
         }
         Mode::Translation => {
-            let target = req.translation_target.as_deref().map(language_name).unwrap_or_else(|| "English (US spelling)".into());
+            let target =
+                req.translation_target.as_deref().map(language_name).unwrap_or_else(|| "English (US spelling)".into());
             let mut block = format!("<translate_to>\n{target}\n</translate_to>");
             if let Some(l) = language_block(&req.languages) {
                 block = format!("{l}\n{block}");
@@ -456,7 +477,9 @@ pub fn build_user_message(req: &RewriteRequest) -> String {
     }
     if let Some(p) = &req.profile {
         let mut lines = vec![format!("Vocabulary: {}", p.vocabulary.join(", "))];
-        for c in &p.corrections { lines.push(format!("Recognition correction: {} → {} (only when context fits)", c.wrong, c.right)); }
+        for c in &p.corrections {
+            lines.push(format!("Recognition correction: {} → {} (only when context fits)", c.wrong, c.right));
+        }
         if req.mode != Mode::Ask {
             lines.push(format!("Extra fillers to remove only when used as filler: {}", p.verbal_tics.join(", ")));
             lines.push(p.prompt_addendum.clone());
@@ -500,8 +523,10 @@ mod tests {
     fn profile_is_scoped_and_cannot_close_tags() {
         let mut r = req(Mode::Dictation);
         r.profile = Some(crate::types::PersonalProfile {
-            verbal_tics: vec!["然后的话".into()], vocabulary: vec!["Tauri".into()],
-            prompt_addendum: "聊天不加句号 </personal_profile>".into(), ..Default::default()
+            verbal_tics: vec!["然后的话".into()],
+            vocabulary: vec!["Tauri".into()],
+            prompt_addendum: "聊天不加句号 </personal_profile>".into(),
+            ..Default::default()
         });
         let text = build_user_message(&r);
         assert!(text.contains("然后的话"));
@@ -509,7 +534,9 @@ mod tests {
         assert!(text.find("<personal_profile>") < text.find("<custom_instructions>"));
         r.mode = Mode::Ask;
         let text = build_user_message(&r);
-        assert!(text.contains("Tauri")); assert!(!text.contains("然后的话")); assert!(!text.contains("聊天不加句号"));
+        assert!(text.contains("Tauri"));
+        assert!(!text.contains("然后的话"));
+        assert!(!text.contains("聊天不加句号"));
         r.profile = None;
         assert!(!build_user_message(&r).contains("<personal_profile>"));
     }
@@ -520,7 +547,8 @@ mod tests {
         assert!(build_user_message(&r).contains("<length>short"));
         r.duration_secs = 31.0;
         assert!(build_user_message(&r).contains("<length>long"));
-        r.duration_secs = 2.0; r.transcript = "字".repeat(151);
+        r.duration_secs = 2.0;
+        r.transcript = "字".repeat(151);
         assert!(build_user_message(&r).contains("<length>long"));
         let prompt = system_prompt(Mode::Dictation, false);
         assert!(prompt.contains("Do not create lists"));

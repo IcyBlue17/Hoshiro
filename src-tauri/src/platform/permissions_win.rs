@@ -25,7 +25,15 @@ fn reg_string(root: HKEY, sub: &str, name: &str) -> Option<String> {
     let mut buf = vec![0u16; 256];
     let mut len = (buf.len() * 2) as u32;
     let r = unsafe {
-        RegGetValueW(root, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len))
+        RegGetValueW(
+            root,
+            PCWSTR(sub.as_ptr()),
+            PCWSTR(name.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut len),
+        )
     };
     r.is_ok().then(|| win::from_wide(&buf))
 }
@@ -50,7 +58,9 @@ pub fn microphone() -> PermissionState {
 pub fn open_url(url: &str) {
     let op = wide("open");
     let target = wide(url);
-    let r = unsafe { ShellExecuteW(None, PCWSTR(op.as_ptr()), PCWSTR(target.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let r = unsafe {
+        ShellExecuteW(None, PCWSTR(op.as_ptr()), PCWSTR(target.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+    };
     if r.0 as isize <= 32 {
         log::warn!("failed to open {url} (ShellExecute {})", r.0 as isize);
     }

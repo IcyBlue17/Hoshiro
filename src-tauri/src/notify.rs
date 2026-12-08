@@ -2,8 +2,8 @@
 
 use crate::state::AppState;
 use crate::types::{events, AlertAction, BarAlert, BarPhase, BarState, Mode, Settings};
-use std::collections::{HashMap, VecDeque};
 use parking_lot::Mutex;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 

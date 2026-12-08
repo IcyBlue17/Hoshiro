@@ -17,11 +17,7 @@ pub fn capture(want_selection: bool, allow_copy_fallback: bool) -> AppContext {
         ctx.pid = w.pid.map(|p| p as i32);
         ctx.window_title = w.title.clone();
         let id = w.app_id();
-        ctx.app_name = id
-            .as_deref()
-            .and_then(linux::desktop_entry)
-            .map(|e| e.name)
-            .or_else(|| w.class.clone());
+        ctx.app_name = id.as_deref().and_then(linux::desktop_entry).map(|e| e.name).or_else(|| w.class.clone());
         ctx.bundle_id = id;
     }
     if want_selection && allow_copy_fallback {

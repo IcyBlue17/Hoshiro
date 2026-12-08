@@ -153,7 +153,11 @@ pub(crate) mod testserver {
                     if let Some(idx) = text.find("\r\n\r\n") {
                         let len = text[..idx]
                             .lines()
-                            .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
                             .unwrap_or(0);
                         if buf.len() >= idx + 4 + len {
                             break;

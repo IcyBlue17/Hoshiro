@@ -57,12 +57,6 @@ export function fillDays(days: UsageBucket[], range: number): UsageBucket[] {
   return out;
 }
 
-/** Stable hue from a name so each app keeps its colour. */
-export function nameHue(name: string): number {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  return h % 360;
-}
 export function initial(name: string): string {
   const c = Array.from(name.trim())[0] ?? "?";
   return c.toUpperCase();

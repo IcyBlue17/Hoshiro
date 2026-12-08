@@ -29,9 +29,13 @@ pub fn tokens(v: &Value) -> (Option<u64>, Option<u64>) {
 
 /// Cache-hit input tokens, when the provider reports them.
 pub fn cached_tokens(v: &Value) -> Option<u64> {
-    ["/usage/cache_read_input_tokens", "/usage/prompt_tokens_details/cached_tokens", "/usageMetadata/cachedContentTokenCount"]
-        .iter()
-        .find_map(|p| v.pointer(p).and_then(Value::as_u64))
+    [
+        "/usage/cache_read_input_tokens",
+        "/usage/prompt_tokens_details/cached_tokens",
+        "/usageMetadata/cachedContentTokenCount",
+    ]
+    .iter()
+    .find_map(|p| v.pointer(p).and_then(Value::as_u64))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,21 +78,23 @@ pub fn percentile(sorted: &[u64], p: f64) -> u64 {
     }
 }
 
-pub fn latency(values: &mut Vec<u64>) -> crate::types::LatencyStat {
+pub fn latency(values: &mut [u64]) -> crate::types::LatencyStat {
     values.sort_unstable();
     let n = values.len() as u64;
     crate::types::LatencyStat {
         samples: n,
         median_ms: percentile(values, 0.5),
         p90_ms: percentile(values, 0.9),
-        mean_ms: if n == 0 { 0 } else { values.iter().sum::<u64>() / n },
+        mean_ms: values.iter().sum::<u64>().checked_div(n).unwrap_or(0),
     }
 }
 
 pub fn record(provider: &str, model: &str, response: &Value, audio: f64) {
     let Some(app) = APP.get() else { return };
     let (input, output) = tokens(response);
-    if let Err(e) = app.state::<AppState>().db.record_usage_cached(provider, model, input, output, cached_tokens(response), audio) {
+    if let Err(e) =
+        app.state::<AppState>().db.record_usage_cached(provider, model, input, output, cached_tokens(response), audio)
+    {
         log::warn!("cannot record usage: {e:#}");
     }
     let _ = app.emit(events::STATS_UPDATED, ());

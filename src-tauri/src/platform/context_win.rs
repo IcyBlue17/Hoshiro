@@ -47,13 +47,33 @@ fn automation() -> Option<IUIAutomation> {
 }
 
 const NON_TEXT_TYPES: &[UIA_CONTROLTYPE_ID] = &[
-    UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_RadioButtonControlTypeId, UIA_MenuItemControlTypeId,
-    UIA_MenuControlTypeId, UIA_MenuBarControlTypeId, UIA_ImageControlTypeId, UIA_TextControlTypeId,
-    UIA_SliderControlTypeId, UIA_TabControlTypeId, UIA_TabItemControlTypeId, UIA_ToolBarControlTypeId,
-    UIA_ListControlTypeId, UIA_ListItemControlTypeId, UIA_TreeControlTypeId, UIA_TreeItemControlTypeId,
-    UIA_TableControlTypeId, UIA_DataGridControlTypeId, UIA_DataItemControlTypeId, UIA_HyperlinkControlTypeId,
-    UIA_ProgressBarControlTypeId, UIA_ScrollBarControlTypeId, UIA_SplitButtonControlTypeId, UIA_TitleBarControlTypeId,
-    UIA_HeaderControlTypeId, UIA_HeaderItemControlTypeId, UIA_SpinnerControlTypeId,
+    UIA_ButtonControlTypeId,
+    UIA_CheckBoxControlTypeId,
+    UIA_RadioButtonControlTypeId,
+    UIA_MenuItemControlTypeId,
+    UIA_MenuControlTypeId,
+    UIA_MenuBarControlTypeId,
+    UIA_ImageControlTypeId,
+    UIA_TextControlTypeId,
+    UIA_SliderControlTypeId,
+    UIA_TabControlTypeId,
+    UIA_TabItemControlTypeId,
+    UIA_ToolBarControlTypeId,
+    UIA_ListControlTypeId,
+    UIA_ListItemControlTypeId,
+    UIA_TreeControlTypeId,
+    UIA_TreeItemControlTypeId,
+    UIA_TableControlTypeId,
+    UIA_DataGridControlTypeId,
+    UIA_DataItemControlTypeId,
+    UIA_HyperlinkControlTypeId,
+    UIA_ProgressBarControlTypeId,
+    UIA_ScrollBarControlTypeId,
+    UIA_SplitButtonControlTypeId,
+    UIA_TitleBarControlTypeId,
+    UIA_HeaderControlTypeId,
+    UIA_HeaderItemControlTypeId,
+    UIA_SpinnerControlTypeId,
 ];
 
 struct Focus {
@@ -185,9 +205,24 @@ fn browser_url(uia: &IUIAutomation, el: &IUIAutomationElement, start: Instant) -
 }
 
 const BROWSERS: &[&str] = &[
-    "chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "arc.exe", "chromium.exe",
-    "zen.exe", "librewolf.exe", "waterfox.exe", "thorium.exe", "360chrome.exe", "360se.exe", "qqbrowser.exe",
-    "sogouexplorer.exe", "2345explorer.exe", "yandex.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "brave.exe",
+    "firefox.exe",
+    "opera.exe",
+    "vivaldi.exe",
+    "arc.exe",
+    "chromium.exe",
+    "zen.exe",
+    "librewolf.exe",
+    "waterfox.exe",
+    "thorium.exe",
+    "360chrome.exe",
+    "360se.exe",
+    "qqbrowser.exe",
+    "sogouexplorer.exe",
+    "2345explorer.exe",
+    "yandex.exe",
 ];
 
 pub fn capture(want_selection: bool, allow_copy_fallback: bool) -> AppContext {

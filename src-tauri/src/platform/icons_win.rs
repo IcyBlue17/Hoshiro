@@ -5,14 +5,16 @@ use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-    HGDIOBJ,
+    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    DIB_RGB_COLORS, HGDIOBJ,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
+use windows::Win32::UI::Shell::{
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+};
 
 pub fn app_icon_png(id: &str, px: u32) -> Option<Vec<u8>> {
     if !id.to_ascii_lowercase().ends_with(".exe") {
@@ -88,7 +90,8 @@ fn shell_icon(path: &Path, px: u32) -> Option<Vec<u8>> {
     unsafe {
         let wpath = wide(&path.to_string_lossy());
         let factory: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None).ok()?;
-        let hbmp = factory.GetImage(SIZE { cx: px as i32, cy: px as i32 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let hbmp =
+            factory.GetImage(SIZE { cx: px as i32, cy: px as i32 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
         let obj = HGDIOBJ(hbmp.0);
         let mut bm = BITMAP::default();
         let ok = GetObjectW(obj, std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as *mut _)) != 0;
@@ -125,9 +128,9 @@ fn shell_icon(path: &Path, px: u32) -> Option<Vec<u8>> {
 
 /// Shell bitmaps are premultiplied BGRA; icons without any alpha are opaque.
 fn bgra_to_rgba(bgra: &[u8]) -> Vec<u8> {
-    let has_alpha = bgra.chunks_exact(4).any(|p| p[3] != 0);
+    let has_alpha = bgra.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
     let mut rgba = Vec::with_capacity(bgra.len());
-    for p in bgra.chunks_exact(4) {
+    for p in bgra.as_chunks::<4>().0 {
         let (b, g, r) = (p[0], p[1], p[2]);
         if !has_alpha {
             rgba.extend_from_slice(&[r, g, b, 255]);

@@ -7,9 +7,9 @@ import { Popover, Segmented, Select, Switch } from "../ui";
 import { Group, Row, SecretInput, TestButton, TextField, useTester } from "./shared";
 
 /** MiMo pay-as-you-go endpoint. */
-export const MIMO_PAYG = "https://api.xiaomimimo.com/v1";
+const MIMO_PAYG = "https://api.xiaomimimo.com/v1";
 /** MiMo Token Plan (subscription) endpoint. */
-export const MIMO_TOKEN_PLAN = "https://token-plan-cn.xiaomimimo.com/v1";
+const MIMO_TOKEN_PLAN = "https://token-plan-cn.xiaomimimo.com/v1";
 
 type Plan = "payg" | "plan" | "custom";
 
@@ -43,13 +43,13 @@ export function AsrForm() {
 }
 
 /** Cloudflare Workers AI speech models. Edit labels here. */
-export const CLOUDFLARE_ASR_MODELS: { value: string; label: string }[] = [
+const CLOUDFLARE_ASR_MODELS: { value: string; label: string }[] = [
   { value: "@cf/openai/whisper-large-v3-turbo", label: "Whisper Large v3 Turbo（推荐）" },
   { value: "@cf/openai/whisper", label: "Whisper 旧版（较快，偶尔繁体）" },
   { value: "@cf/deepgram/nova-3", label: "Deepgram Nova-3（仅英文）" },
 ];
 /** Cloudflare Workers AI text models for rewriting (ids from developers.cloudflare.com/workers-ai/models). Edit labels here. */
-export const CLOUDFLARE_LLM_MODELS: { value: string; label: string }[] = [
+const CLOUDFLARE_LLM_MODELS: { value: string; label: string }[] = [
   { value: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Llama 3.3 70B Fast（推荐，速度快）" },
   { value: "@cf/mistralai/mistral-small-3.1-24b-instruct", label: "Mistral Small 3.1 24B（多语言）" },
   { value: "@cf/zai-org/glm-4.7-flash", label: "GLM-4.7 Flash（中文好，可能先思考）" },
@@ -184,7 +184,7 @@ export const PROVIDERS: { value: LlmProvider; label: string; keyHint: string; ur
  * model is empty or still the previous preset's default) the model. `model: ""` = no verified default, pick one via
  * 「获取模型列表」. Edit this table to add or fix services.
  */
-export const OPENAI_PRESETS: { id: string; label: string; baseUrl: string; model: string; note?: string; keyless?: boolean }[] = [
+const OPENAI_PRESETS: { id: string; label: string; baseUrl: string; model: string; note?: string; keyless?: boolean }[] = [
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-6-luna" },
   { id: "vercel", label: "Vercel AI Gateway", baseUrl: "https://ai-gateway.vercel.sh/v1", model: "", note: "模型名形如 provider/model，例如 anthropic/claude-opus-5。" },
   { id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "", note: "模型名形如 provider/model，可点「获取模型列表」选择。" },

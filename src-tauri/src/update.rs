@@ -22,7 +22,8 @@ struct Cache {
 }
 
 static CACHE: once_cell::sync::Lazy<Mutex<Cache>> = once_cell::sync::Lazy::new(|| Mutex::new(Cache::default()));
-static CHECK_GATE: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
+static CHECK_GATE: once_cell::sync::Lazy<tokio::sync::Mutex<()>> =
+    once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 /// Version of the update we know about (for the tray label).
@@ -45,10 +46,7 @@ fn info_from(current: String, update: Option<&Update>) -> UpdateInfo {
             current_version: current,
             version: Some(u.version.clone()),
             notes: clean_notes(u.body.clone()),
-            date: u
-                .date
-                .and_then(|d| chrono::DateTime::from_timestamp(d.unix_timestamp(), 0))
-                .map(|d| d.to_rfc3339()),
+            date: u.date.and_then(|d| chrono::DateTime::from_timestamp(d.unix_timestamp(), 0)).map(|d| d.to_rfc3339()),
         },
         None => UpdateInfo { available: false, current_version: current, version: None, notes: None, date: None },
     }

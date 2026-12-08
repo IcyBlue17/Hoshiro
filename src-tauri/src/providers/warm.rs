@@ -67,7 +67,11 @@ pub fn warm_up(settings: &Settings) {
         tauri::async_runtime::spawn(async move {
             let t = Instant::now();
             let r = client().head(&url).timeout(Duration::from_secs(3)).send().await;
-            log::debug!("warm {url}: {} in {} ms", r.map(|r| r.status().as_u16().to_string()).unwrap_or_else(|e| e.to_string()), t.elapsed().as_millis());
+            log::debug!(
+                "warm {url}: {} in {} ms",
+                r.map(|r| r.status().as_u16().to_string()).unwrap_or_else(|e| e.to_string()),
+                t.elapsed().as_millis()
+            );
         });
     }
 }

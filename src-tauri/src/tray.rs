@@ -10,9 +10,7 @@ use crate::types::{MicDevice, PermissionState};
 use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tauri::image::Image;
-use tauri::menu::{
-    CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder,
-};
+use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
@@ -34,7 +32,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         }
         for d in &devices {
             let checked = current.as_deref() == Some(d.id.as_str());
-            let item = CheckMenuItem::with_id(app, format!("tray:mic:id:{}", d.id), &d.name, true, checked, None::<&str>)?;
+            let item =
+                CheckMenuItem::with_id(app, format!("tray:mic:id:{}", d.id), &d.name, true, checked, None::<&str>)?;
             b = b.item(&item);
         }
         b.build()?
@@ -63,7 +62,7 @@ fn tray_icon() -> anyhow::Result<Image<'static>> {
     let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?.to_owned();
     if cfg!(any(windows, target_os = "linux")) && !light_taskbar() {
         let mut rgba = icon.rgba().to_vec();
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px[0] = 255 - px[0];
             px[1] = 255 - px[1];
             px[2] = 255 - px[2];
@@ -124,7 +123,11 @@ pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
         .on_tray_icon_event(|tray, event| match event {
             TrayIconEvent::Enter { .. } => refresh(tray.app_handle()),
             #[cfg(windows)]
-            TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, button_state: tauri::tray::MouseButtonState::Up, .. } => {
+            TrayIconEvent::Click {
+                button: tauri::tray::MouseButton::Left,
+                button_state: tauri::tray::MouseButtonState::Up,
+                ..
+            } => {
                 notify::show_main(tray.app_handle());
             }
             _ => {}

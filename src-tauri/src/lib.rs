@@ -2,9 +2,9 @@
 
 pub mod audio;
 pub mod config;
-pub mod secrets;
 pub mod platform;
 pub mod providers;
+pub mod secrets;
 pub mod types;
 
 mod autodict;
@@ -13,13 +13,13 @@ mod controller;
 mod db;
 mod importer;
 mod notify;
-mod pipeline;
 mod personalize;
-mod usage;
+mod pipeline;
 mod state;
 mod stats;
 mod tray;
 mod update;
+mod usage;
 
 use crate::controller::Cmd;
 use crate::platform::hotkey::{ActionCallback, HotkeyEngine, PhaseReader};
@@ -76,11 +76,7 @@ fn build_state() -> AppState {
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         eprintln!("cannot create data dir {}: {e}", data_dir.display());
     }
-    let paths = Paths {
-        db_path: data_dir.join("hoshiro.db"),
-        recordings_dir: data_dir.join("recordings"),
-        data_dir,
-    };
+    let paths = Paths { db_path: data_dir.join("hoshiro.db"), recordings_dir: data_dir.join("recordings"), data_dir };
     let settings = config::load(&paths.data_dir);
     let db = open_db(&paths);
     AppState::new(paths, settings, db)
@@ -107,10 +103,6 @@ fn start_engine(app: &AppHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn same_permissions(a: &Permissions, b: &Permissions) -> bool {
-    a.microphone == b.microphone && a.accessibility == b.accessibility && a.input_monitoring == b.input_monitoring
-}
-
 /// Keeps the hotkey engine alive and tells the UI when permissions change.
 fn spawn_permission_watcher(app: &AppHandle) {
     let app = app.clone();
@@ -124,7 +116,7 @@ fn spawn_permission_watcher(app: &AppHandle) {
                 Ok(p) => p,
                 Err(_) => continue,
             };
-            let mut changed = last.as_ref().is_none_or(|l| !same_permissions(l, &perms));
+            let mut changed = last.as_ref() != Some(&perms);
 
             let active = app.state::<AppState>().engine.lock().as_ref().map(|e| e.0.is_active());
             match active {
@@ -275,7 +267,7 @@ pub fn run() {
             // Closing the hub destroys it (frees the webview); `notify::show_main` recreates it.
             if let WindowEvent::Destroyed = event {
                 if window.label() == "main" {
-                    notify::main_closed(&window.app_handle());
+                    notify::main_closed(window.app_handle());
                 }
             }
         })

@@ -6,12 +6,8 @@ use std::io::Cursor;
 
 /// Encode 16-bit mono PCM to a WAV byte buffer.
 pub fn encode_wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
+    let spec =
+        hound::WavSpec { channels: 1, sample_rate, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
     let mut cursor = Cursor::new(Vec::with_capacity(44 + samples.len() * 2));
     let result = (|| -> Result<(), hound::Error> {
         let mut writer = hound::WavWriter::new(&mut cursor, spec)?;
@@ -71,7 +67,12 @@ mod tests {
 
     #[test]
     fn decode_stereo_48k_to_16k_mono() {
-        let spec = hound::WavSpec { channels: 2, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
         let mut cur = Cursor::new(Vec::new());
         {
             let mut w = hound::WavWriter::new(&mut cur, spec).unwrap();

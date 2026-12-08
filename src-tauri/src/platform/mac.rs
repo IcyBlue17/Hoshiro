@@ -75,8 +75,8 @@ pub fn cfstr(s: &str) -> CFString {
 /// Post a key down+up with exactly `flags` as modifiers, from a private event source so physically held
 /// keys (Fn, Shift ...) cannot leak into the shortcut. Must not be called from inside the event-tap callback.
 pub fn post_key_press(keycode: u16, flags: CGEventFlags) -> anyhow::Result<()> {
-    let source = CGEventSource::new(CGEventSourceStateID::Private)
-        .map_err(|_| anyhow::anyhow!("CGEventSourceCreate failed"))?;
+    let source =
+        CGEventSource::new(CGEventSourceStateID::Private).map_err(|_| anyhow::anyhow!("CGEventSourceCreate failed"))?;
     for down in [true, false] {
         let ev = CGEvent::new_keyboard_event(source.clone(), keycode, down)
             .map_err(|_| anyhow::anyhow!("CGEventCreateKeyboardEvent failed"))?;

@@ -47,7 +47,11 @@ pub async fn get_update_state() -> CmdResult<Option<UpdateInfo>> {
 
 #[tauri::command]
 pub async fn app_info(app: AppHandle) -> CmdResult<AppInfo> {
-    Ok(AppInfo { name: "Hoshiro".into(), version: app.package_info().version.to_string(), platform: std::env::consts::OS.into() })
+    Ok(AppInfo {
+        name: "Hoshiro".into(),
+        version: app.package_info().version.to_string(),
+        platform: std::env::consts::OS.into(),
+    })
 }
 
 /// Route requested before the hub finished loading (see `notify::navigate`).
@@ -317,13 +321,7 @@ pub async fn update_dictionary_word(state: State<'_, AppState>, id: String, word
     let db = state.db.clone();
     blocking(move || db.update_word(&id, &word))
         .await?
-        .map_err(|e| {
-            if format!("{e:#}").contains("UNIQUE") {
-                "词典中已有这个词".to_string()
-            } else {
-                any_err(e)
-            }
-        })?
+        .map_err(|e| if format!("{e:#}").contains("UNIQUE") { "词典中已有这个词".to_string() } else { any_err(e) })?
         .ok_or_else(|| "找不到这个词条".to_string())
 }
 
@@ -412,11 +410,9 @@ pub async fn preview_dictionary_csv(path: String) -> CmdResult<Vec<String>> {
 #[tauri::command]
 pub async fn get_stats(state: State<'_, AppState>) -> CmdResult<Stats> {
     let db = state.db.clone();
-    blocking(move || {
-        db.stat_rows().map(|rows| stats::compute_days(&rows, chrono::Local::now().date_naive()))
-    })
-    .await?
-    .map_err(|e| format!("统计失败：{}", any_err(e)))
+    blocking(move || db.stat_rows().map(|rows| stats::compute_days(&rows, chrono::Local::now().date_naive())))
+        .await?
+        .map_err(|e| format!("统计失败：{}", any_err(e)))
 }
 
 // ───────────────────────── providers ─────────────────────────
@@ -424,19 +420,30 @@ pub async fn get_stats(state: State<'_, AppState>) -> CmdResult<Stats> {
 #[tauri::command]
 pub async fn test_asr(config: serde_json::Value, state: State<'_, AppState>) -> CmdResult<TestResult> {
     // Continue accepting the original MiMo-only command payload.
-    let config: AsrConfig = if config.get("provider").is_some() { serde_json::from_value(config).map_err(|e| e.to_string())? }
-        else { AsrConfig { mimo: serde_json::from_value(config).map_err(|e| e.to_string())?, ..Default::default() } };
+    let config: AsrConfig = if config.get("provider").is_some() {
+        serde_json::from_value(config).map_err(|e| e.to_string())?
+    } else {
+        AsrConfig { mimo: serde_json::from_value(config).map_err(|e| e.to_string())?, ..Default::default() }
+    };
     let settings = state.settings();
     let words = state.db.words_for_prompt(100).map_err(any_err)?;
     Ok(crate::providers::asr::test(&config, &settings.selected_languages, &words).await)
 }
 
 #[tauri::command]
-pub async fn test_llm(state: State<'_, AppState>, provider: LlmProvider, config: LlmEndpointConfig) -> CmdResult<TestResult> {
+pub async fn test_llm(
+    state: State<'_, AppState>,
+    provider: LlmProvider,
+    config: LlmEndpointConfig,
+) -> CmdResult<TestResult> {
     let settings = state.settings();
     let effort = crate::providers::llm::Effort::parse(&settings.llm.reasoning_effort);
     // Cloudflare is configured by account id, not base URL: use the saved settings (with the speech-recognition fallback).
-    let config = if provider == LlmProvider::Cloudflare { settings.llm.resolved(&settings.asr).endpoint_for(provider) } else { config };
+    let config = if provider == LlmProvider::Cloudflare {
+        settings.llm.resolved(&settings.asr).endpoint_for(provider)
+    } else {
+        config
+    };
     Ok(crate::providers::llm::test_llm_with(provider, &config, effort).await)
 }
 
@@ -581,7 +588,10 @@ mod tests {
     #[test]
     fn csv_parsing() {
         assert_eq!(parse_csv_words("word\nTauri\nMiMo\ntauri\n"), vec!["Tauri", "MiMo"]);
-        assert_eq!(parse_csv_words("\u{feff}Hoshiro,ignored\r\n\"Hello, World\",x\r\n"), vec!["Hoshiro", "Hello, World"]);
+        assert_eq!(
+            parse_csv_words("\u{feff}Hoshiro,ignored\r\n\"Hello, World\",x\r\n"),
+            vec!["Hoshiro", "Hello, World"]
+        );
         assert_eq!(parse_csv_words("词汇\n星辰\n\n  \n"), vec!["星辰"]);
         assert_eq!(parse_csv_words("\"say \"\"hi\"\"\"\nplain"), vec!["say \"hi\"", "plain"]);
         assert!(parse_csv_words("").is_empty());
@@ -606,8 +616,10 @@ pub async fn update_profile(app: AppHandle, mut profile: PersonalProfile) -> Cmd
     let _gate = state.profile_gate.try_lock().map_err(|_| "请等待当前分析完成")?;
     let old = state.db.profile().map_err(any_err)?;
     profile.addendum_edited_by_user |= profile.prompt_addendum != old.prompt_addendum;
-    profile.updated_at = old.updated_at; profile.analyzed_sessions = old.analyzed_sessions;
-    profile.next_run_at = old.next_run_at; profile.last_error = old.last_error;
+    profile.updated_at = old.updated_at;
+    profile.analyzed_sessions = old.analyzed_sessions;
+    profile.next_run_at = old.next_run_at;
+    profile.last_error = old.last_error;
     profile.running = false;
     crate::personalize::sanitize(&mut profile);
     state.db.save_profile(&profile, &[]).map_err(any_err)?;
@@ -645,8 +657,9 @@ pub async fn app_icons(bundle_ids: Vec<String>) -> CmdResult<std::collections::H
             let url = match cached {
                 Some(v) => v,
                 None => {
-                    let v = crate::platform::icons::app_icon_png(&id, 64)
-                        .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
+                    let v = crate::platform::icons::app_icon_png(&id, 64).map(|png| {
+                        format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+                    });
                     CACHE.lock().insert(id.clone(), v.clone());
                     v
                 }

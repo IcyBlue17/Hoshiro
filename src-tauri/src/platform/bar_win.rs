@@ -18,10 +18,10 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos,
-    GWL_EXSTYLE, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    WA_INACTIVE, WM_ACTIVATE, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WA_INACTIVE, WM_ACTIVATE, WM_MOUSEACTIVATE, WM_STYLECHANGING,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const LABEL: &str = "bar";
@@ -35,7 +35,8 @@ struct BarState {
     poller_running: bool,
 }
 
-static STATE: Mutex<BarState> = Mutex::new(BarState { rects: Vec::new(), visible: false, interactive: false, poller_running: false });
+static STATE: Mutex<BarState> =
+    Mutex::new(BarState { rects: Vec::new(), visible: false, interactive: false, poller_running: false });
 
 fn hwnd(app: &AppHandle) -> Option<HWND> {
     let w = app.get_webview_window(LABEL)?;
@@ -99,7 +100,15 @@ pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
         // Run the current style through WM_STYLECHANGING once.
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        let _ = SetWindowPos(
+            h,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
     }
     if let Err(e) = window.set_ignore_cursor_events(true) {
         log::warn!("bar: cannot enable click-through: {e}");

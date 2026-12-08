@@ -31,18 +31,19 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadInformation, SetThreadPriority, ThreadPowerThrottling, THREAD_POWER_THROTTLING_CURRENT_VERSION,
-    THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_TIME_CRITICAL,
+    GetCurrentThread, SetThreadInformation, SetThreadPriority, ThreadPowerThrottling,
+    THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
+    THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_LCONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, KillTimer, PeekMessageW, PostThreadMessageW, SetTimer,
-    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
-    MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP,
-    WM_KEYDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG,
+    MSLLHOOKSTRUCT, PM_NOREMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_KEYDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_QUIT, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 /// Replay a swallowed Alt/Win release behind a mask key. wParam = virtual key.
@@ -241,13 +242,25 @@ impl Shared {
         // from the scan code / extended flag, or they would land in `held` as unmatchable keys.
         vk = match vk {
             0x10 => {
-                if kb.scanCode & 0xFF == 0x36 { 0xA1 } else { 0xA0 } // -> Right/Left Shift
+                if kb.scanCode & 0xFF == 0x36 {
+                    0xA1
+                } else {
+                    0xA0
+                } // -> Right/Left Shift
             }
             0x11 => {
-                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 { 0xA3 } else { 0xA2 } // -> Right/Left Ctrl
+                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 {
+                    0xA3
+                } else {
+                    0xA2
+                } // -> Right/Left Ctrl
             }
             0x12 => {
-                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 { 0xA5 } else { 0xA4 } // -> Right/Left Alt
+                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 {
+                    0xA5
+                } else {
+                    0xA4
+                } // -> Right/Left Alt
             }
             v => v,
         };
@@ -276,7 +289,9 @@ impl Shared {
             if MASK_ON_RELEASE.fetch_and(!b, Ordering::AcqRel) & b != 0 {
                 // Replay the release after a mask key once this callback returned.
                 let tid = self.thread_id.load(Ordering::Acquire);
-                if tid != 0 && unsafe { PostThreadMessageW(tid, WM_MASKED_RELEASE, WPARAM(vk as usize), LPARAM(0)) }.is_ok() {
+                if tid != 0
+                    && unsafe { PostThreadMessageW(tid, WM_MASKED_RELEASE, WPARAM(vk as usize), LPARAM(0)) }.is_ok()
+                {
                     return true;
                 }
             }
@@ -426,7 +441,8 @@ fn make_hook_thread_responsive() {
             &state as *const _ as *const _,
             std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32,
         ) {
-            log::debug!("opting the hook thread out of power throttling failed: {e}"); // pre-1709 Windows
+            log::debug!("opting the hook thread out of power throttling failed: {e}");
+            // pre-1709 Windows
         }
     }
 }

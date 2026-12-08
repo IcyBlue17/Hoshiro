@@ -268,7 +268,7 @@ fn read_text() -> Option<String> {
     unsafe {
         let h = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
         let bytes = read_global(h)?;
-        let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
         Some(win::from_wide(&units)).filter(|s| !s.is_empty())
     }
 }
@@ -281,13 +281,35 @@ fn sequence() -> u32 {
 
 /// Apps where Ctrl+C interrupts and/or Ctrl+V is not paste.
 const TERMINALS: &[&str] = &[
-    "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "openconsole.exe", "wsl.exe",
-    "wezterm-gui.exe", "alacritty.exe", "mintty.exe", "putty.exe", "kitty.exe", "tabby.exe", "hyper.exe",
-    "mobaxterm.exe", "xshell.exe", "securecrt.exe", "termius.exe", "cmder.exe", "conemu64.exe", "conemu.exe",
-    "fluentterminal.app.exe", "warp.exe", "rio.exe", "ghostty.exe",
+    "windowsterminal.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "conhost.exe",
+    "openconsole.exe",
+    "wsl.exe",
+    "wezterm-gui.exe",
+    "alacritty.exe",
+    "mintty.exe",
+    "putty.exe",
+    "kitty.exe",
+    "tabby.exe",
+    "hyper.exe",
+    "mobaxterm.exe",
+    "xshell.exe",
+    "securecrt.exe",
+    "termius.exe",
+    "cmder.exe",
+    "conemu64.exe",
+    "conemu.exe",
+    "fluentterminal.app.exe",
+    "warp.exe",
+    "rio.exe",
+    "ghostty.exe",
 ];
 /// Terminals that only paste with Shift+Insert (Ctrl+V types a literal ^V).
-const SHIFT_INSERT_PASTE: &[&str] = &["putty.exe", "mintty.exe", "kitty.exe", "mobaxterm.exe", "securecrt.exe", "xshell.exe"];
+const SHIFT_INSERT_PASTE: &[&str] =
+    &["putty.exe", "mintty.exe", "kitty.exe", "mobaxterm.exe", "securecrt.exe", "xshell.exe"];
 
 struct Target {
     exe: Option<String>,
@@ -389,7 +411,8 @@ pub(crate) fn copy_selection_via_ctrl_c() -> Option<String> {
     let t = target();
     let snap = snapshot();
     let before = sequence();
-    let r = if t.is_terminal() { post_shortcut(&[VK_LCONTROL], VK_INSERT) } else { post_shortcut(&[VK_LCONTROL], VK_C) };
+    let r =
+        if t.is_terminal() { post_shortcut(&[VK_LCONTROL], VK_INSERT) } else { post_shortcut(&[VK_LCONTROL], VK_C) };
     if let Err(e) = r {
         log::warn!("copy fallback failed: {e:#}");
         return None;

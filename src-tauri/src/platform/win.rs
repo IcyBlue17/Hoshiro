@@ -168,7 +168,8 @@ pub fn post_shortcut(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> anyhow::Result<(
 }
 
 fn post_shortcut_inner(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> anyhow::Result<()> {
-    let lifted: Vec<VIRTUAL_KEY> = MODIFIERS.iter().copied().filter(|m| !mods.contains(m) && key_down_now(*m)).collect();
+    let lifted: Vec<VIRTUAL_KEY> =
+        MODIFIERS.iter().copied().filter(|m| !mods.contains(m) && key_down_now(*m)).collect();
     let mut first = Vec::with_capacity(16);
     if lifted.iter().any(|m| is_alt_or_win(*m)) {
         first.push(key_input(VK_MASK, false));
@@ -471,9 +472,10 @@ fn version_string(path: &Path, field: &str) -> Option<String> {
         let mut len = 0u32;
         let mut langs: Vec<(u16, u16)> = Vec::new();
         let q = wide("\\VarFileInfo\\Translation");
-        if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && !ptr.is_null() {
+        if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && !ptr.is_null()
+        {
             let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
-            langs.extend(pairs.chunks_exact(2).map(|c| (c[0], c[1])));
+            langs.extend(pairs.as_chunks::<2>().0.iter().map(|&[lang, cp]| (lang, cp)));
         }
         // Prefer the user's UI language implicitly by order, then the common English / neutral fallbacks.
         langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x0000, 0x04B0)]);
@@ -481,7 +483,10 @@ fn version_string(path: &Path, field: &str) -> Option<String> {
             let q = wide(&format!("\\StringFileInfo\\{lang:04x}{cp:04x}\\{field}"));
             let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
             let mut l = 0u32;
-            if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut p, &mut l).as_bool() && !p.is_null() && l > 1 {
+            if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut p, &mut l).as_bool()
+                && !p.is_null()
+                && l > 1
+            {
                 let s = from_wide(std::slice::from_raw_parts(p as *const u16, l as usize));
                 let s = s.trim().to_string();
                 if !s.is_empty() {
@@ -526,7 +531,8 @@ mod tests {
 
     #[test]
     fn display_name_of_a_system_binary() {
-        let notepad = PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\notepad.exe");
+        let notepad =
+            PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\notepad.exe");
         if notepad.exists() {
             assert!(!app_display_name(&notepad).is_empty());
         }
