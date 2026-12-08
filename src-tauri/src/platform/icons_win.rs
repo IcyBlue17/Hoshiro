@@ -5,14 +5,16 @@ use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-    HGDIOBJ,
+    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    DIB_RGB_COLORS, HGDIOBJ,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
+use windows::Win32::UI::Shell::{
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+};
 
 pub fn app_icon_png(id: &str, px: u32) -> Option<Vec<u8>> {
     if !id.to_ascii_lowercase().ends_with(".exe") {
@@ -35,7 +37,10 @@ fn resolve(id: &str) -> Option<PathBuf> {
 fn running_path(id: &str) -> Option<PathBuf> {
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut found = None;
         if Process32FirstW(snap, &mut entry).is_ok() {
             loop {
@@ -57,7 +62,9 @@ fn running_path(id: &str) -> Option<PathBuf> {
 
 /// `HKxx\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\<exe>` (default value).
 fn app_paths(id: &str) -> Option<PathBuf> {
-    let sub = wide(&format!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{id}"));
+    let sub = wide(&format!(
+        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{id}"
+    ));
     for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
         let mut buf = vec![0u16; 1024];
         let mut len = (buf.len() * 2) as u32;
@@ -88,10 +95,22 @@ fn shell_icon(path: &Path, px: u32) -> Option<Vec<u8>> {
     unsafe {
         let wpath = wide(&path.to_string_lossy());
         let factory: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None).ok()?;
-        let hbmp = factory.GetImage(SIZE { cx: px as i32, cy: px as i32 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let hbmp = factory
+            .GetImage(
+                SIZE {
+                    cx: px as i32,
+                    cy: px as i32,
+                },
+                SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
+            )
+            .ok()?;
         let obj = HGDIOBJ(hbmp.0);
         let mut bm = BITMAP::default();
-        let ok = GetObjectW(obj, std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as *mut _)) != 0;
+        let ok = GetObjectW(
+            obj,
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut bm as *mut _ as *mut _),
+        ) != 0;
         let result = (|| {
             if !ok || bm.bmWidth <= 0 || bm.bmHeight <= 0 {
                 return None;
@@ -111,7 +130,15 @@ fn shell_icon(path: &Path, px: u32) -> Option<Vec<u8>> {
             };
             let mut bgra = vec![0u8; (w * h * 4) as usize];
             let dc = GetDC(None);
-            let lines = GetDIBits(dc, hbmp, 0, h, Some(bgra.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
+            let lines = GetDIBits(
+                dc,
+                hbmp,
+                0,
+                h,
+                Some(bgra.as_mut_ptr() as *mut _),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
             ReleaseDC(None, dc);
             if lines == 0 {
                 return None;
@@ -134,7 +161,13 @@ fn bgra_to_rgba(bgra: &[u8]) -> Vec<u8> {
             continue;
         }
         let a = p[3];
-        let un = |c: u8| if a == 0 { 0 } else { ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8 };
+        let un = |c: u8| {
+            if a == 0 {
+                0
+            } else {
+                ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8
+            }
+        };
         rgba.extend_from_slice(&[un(r), un(g), un(b), a]);
     }
     rgba
@@ -178,7 +211,10 @@ mod tests {
     #[test]
     fn unpremultiply_and_opaque_fallback() {
         assert_eq!(super::bgra_to_rgba(&[10, 20, 30, 0]), vec![30, 20, 10, 255]);
-        assert_eq!(super::bgra_to_rgba(&[0, 0, 64, 128, 0, 0, 0, 0]), vec![128, 0, 0, 128, 0, 0, 0, 0]);
+        assert_eq!(
+            super::bgra_to_rgba(&[0, 0, 64, 128, 0, 0, 0, 0]),
+            vec![128, 0, 0, 128, 0, 0, 0, 0]
+        );
     }
 
     #[test]

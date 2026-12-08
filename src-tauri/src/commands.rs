@@ -47,7 +47,11 @@ pub async fn get_update_state() -> CmdResult<Option<UpdateInfo>> {
 
 #[tauri::command]
 pub async fn app_info(app: AppHandle) -> CmdResult<AppInfo> {
-    Ok(AppInfo { name: "Hoshiro".into(), version: app.package_info().version.to_string(), platform: std::env::consts::OS.into() })
+    Ok(AppInfo {
+        name: "Hoshiro".into(),
+        version: app.package_info().version.to_string(),
+        platform: std::env::consts::OS.into(),
+    })
 }
 
 /// Route requested before the hub finished loading (see `notify::navigate`).
@@ -68,7 +72,9 @@ pub async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Sett
 
 #[tauri::command]
 pub async fn complete_onboarding(app: AppHandle) -> CmdResult<()> {
-    save_and_apply(&app, |s| s.onboarding_completed = true).await.map(|_| ())
+    save_and_apply(&app, |s| s.onboarding_completed = true)
+        .await
+        .map(|_| ())
 }
 
 // ───────────────────────── permissions ─────────────────────────
@@ -138,9 +144,15 @@ pub async fn start_mic_test(app: AppHandle, state: State<'_, AppState>, device_i
     stop_mic_test_inner(&state).await;
     let device = device_id.filter(|d| !d.is_empty() && d != "default" && d != "auto");
     let rec = Arc::new(Shared(Recorder::new()));
-    let sink = Arc::new(MicTestSink { app: app.clone(), epoch: Instant::now(), last_ms: AtomicU64::new(0) });
+    let sink = Arc::new(MicTestSink {
+        app: app.clone(),
+        epoch: Instant::now(),
+        last_ms: AtomicU64::new(0),
+    });
     let r = rec.clone();
-    blocking(move || r.0.start(device, sink)).await?.map_err(|e| format!("无法打开麦克风：{}", any_err(e)))?;
+    blocking(move || r.0.start(device, sink))
+        .await?
+        .map_err(|e| format!("无法打开麦克风：{}", any_err(e)))?;
     *state.mic_test.lock() = Some(rec.clone());
 
     // Safety net: never leave the mic open.
@@ -196,9 +208,12 @@ pub fn stop_shortcut_capture(state: State<'_, AppState>) -> CmdResult<()> {
 #[tauri::command]
 pub async fn list_history(state: State<'_, AppState>, query: HistoryQuery) -> CmdResult<Vec<HistoryItem>> {
     let db = state.db.clone();
-    blocking(move || db.list_history(&query).map(|rows| rows.iter().map(|r| db.to_item(r)).collect::<Vec<_>>()))
-        .await?
-        .map_err(|e| format!("读取历史记录失败：{}", any_err(e)))
+    blocking(move || {
+        db.list_history(&query)
+            .map(|rows| rows.iter().map(|r| db.to_item(r)).collect::<Vec<_>>())
+    })
+    .await?
+    .map_err(|e| format!("读取历史记录失败：{}", any_err(e)))
 }
 
 #[tauri::command]
@@ -223,8 +238,12 @@ pub async fn retry_history(app: AppHandle, state: State<'_, AppState>, id: Strin
     let id2 = id.clone();
     let db2 = db.clone();
     let loaded = blocking(move || {
-        let row = db2.get_history(&id2)?.ok_or_else(|| anyhow::anyhow!("找不到这条记录"))?;
-        let path = db2.audio_file(&row).ok_or_else(|| anyhow::anyhow!("没有可用的录音文件，无法重试"))?;
+        let row = db2
+            .get_history(&id2)?
+            .ok_or_else(|| anyhow::anyhow!("找不到这条记录"))?;
+        let path = db2
+            .audio_file(&row)
+            .ok_or_else(|| anyhow::anyhow!("没有可用的录音文件，无法重试"))?;
         let samples = pipeline::load_audio(&path)?;
         Ok::<_, anyhow::Error>((row, samples))
     })
@@ -255,7 +274,9 @@ pub async fn export_history_audio(state: State<'_, AppState>, id: String, path: 
     let db = state.db.clone();
     blocking(move || {
         let row = db.get_history(&id)?.ok_or_else(|| anyhow::anyhow!("找不到这条记录"))?;
-        let src = db.audio_file(&row).ok_or_else(|| anyhow::anyhow!("这条记录没有保存录音"))?;
+        let src = db
+            .audio_file(&row)
+            .ok_or_else(|| anyhow::anyhow!("这条记录没有保存录音"))?;
         std::fs::copy(src, &path).map_err(|e| anyhow::anyhow!("导出失败：{e}"))?;
         Ok::<_, anyhow::Error>(())
     })
@@ -330,7 +351,10 @@ pub async fn update_dictionary_word(state: State<'_, AppState>, id: String, word
 #[tauri::command]
 pub async fn delete_dictionary_words(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
     let db = state.db.clone();
-    blocking(move || db.delete_words(&ids)).await?.map(|_| ()).map_err(any_err)
+    blocking(move || db.delete_words(&ids))
+        .await?
+        .map(|_| ())
+        .map_err(any_err)
 }
 
 /// First column of every CSV record; an optional header row is dropped; duplicates removed.
@@ -379,8 +403,21 @@ pub fn parse_csv_words(text: &str) -> Vec<String> {
     let mut iter = records.into_iter().peekable();
     if let Some(first) = iter.peek() {
         let l = first.trim().to_lowercase();
-        if ["word", "words", "term", "terms", "vocabulary", "hotword", "词", "词汇", "单词", "词语", "词条", "词典"]
-            .contains(&l.as_str())
+        if [
+            "word",
+            "words",
+            "term",
+            "terms",
+            "vocabulary",
+            "hotword",
+            "词",
+            "词汇",
+            "单词",
+            "词语",
+            "词条",
+            "词典",
+        ]
+        .contains(&l.as_str())
         {
             iter.next();
         }
@@ -413,7 +450,8 @@ pub async fn preview_dictionary_csv(path: String) -> CmdResult<Vec<String>> {
 pub async fn get_stats(state: State<'_, AppState>) -> CmdResult<Stats> {
     let db = state.db.clone();
     blocking(move || {
-        db.stat_rows().map(|rows| stats::compute_days(&rows, chrono::Local::now().date_naive()))
+        db.stat_rows()
+            .map(|rows| stats::compute_days(&rows, chrono::Local::now().date_naive()))
     })
     .await?
     .map_err(|e| format!("统计失败：{}", any_err(e)))
@@ -424,25 +462,41 @@ pub async fn get_stats(state: State<'_, AppState>) -> CmdResult<Stats> {
 #[tauri::command]
 pub async fn test_asr(config: serde_json::Value, state: State<'_, AppState>) -> CmdResult<TestResult> {
     // Continue accepting the original MiMo-only command payload.
-    let config: AsrConfig = if config.get("provider").is_some() { serde_json::from_value(config).map_err(|e| e.to_string())? }
-        else { AsrConfig { mimo: serde_json::from_value(config).map_err(|e| e.to_string())?, ..Default::default() } };
+    let config: AsrConfig = if config.get("provider").is_some() {
+        serde_json::from_value(config).map_err(|e| e.to_string())?
+    } else {
+        AsrConfig {
+            mimo: serde_json::from_value(config).map_err(|e| e.to_string())?,
+            ..Default::default()
+        }
+    };
     let settings = state.settings();
     let words = state.db.words_for_prompt(100).map_err(any_err)?;
     Ok(crate::providers::asr::test(&config, &settings.selected_languages, &words).await)
 }
 
 #[tauri::command]
-pub async fn test_llm(state: State<'_, AppState>, provider: LlmProvider, config: LlmEndpointConfig) -> CmdResult<TestResult> {
+pub async fn test_llm(
+    state: State<'_, AppState>,
+    provider: LlmProvider,
+    config: LlmEndpointConfig,
+) -> CmdResult<TestResult> {
     let settings = state.settings();
     let effort = crate::providers::llm::Effort::parse(&settings.llm.reasoning_effort);
     // Cloudflare is configured by account id, not base URL: use the saved settings (with the speech-recognition fallback).
-    let config = if provider == LlmProvider::Cloudflare { settings.llm.resolved(&settings.asr).endpoint_for(provider) } else { config };
+    let config = if provider == LlmProvider::Cloudflare {
+        settings.llm.resolved(&settings.asr).endpoint_for(provider)
+    } else {
+        config
+    };
     Ok(crate::providers::llm::test_llm_with(provider, &config, effort).await)
 }
 
 #[tauri::command]
 pub async fn list_models(provider: LlmProvider, config: LlmEndpointConfig) -> CmdResult<Vec<String>> {
-    crate::providers::list_models(provider, &config).await.map_err(|e| format!("获取模型列表失败：{}", any_err(e)))
+    crate::providers::list_models(provider, &config)
+        .await
+        .map_err(|e| format!("获取模型列表失败：{}", any_err(e)))
 }
 
 // ───────────────────────── migration ─────────────────────────
@@ -522,7 +576,9 @@ pub async fn quit_typeless() -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn copy_text(text: String) -> CmdResult<()> {
-    blocking(move || insert::copy_to_clipboard(&text)).await?.map_err(|e| format!("复制失败：{}", any_err(e)))
+    blocking(move || insert::copy_to_clipboard(&text))
+        .await?
+        .map_err(|e| format!("复制失败：{}", any_err(e)))
 }
 
 #[tauri::command]
@@ -532,7 +588,9 @@ pub async fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
     if !allowed.iter().any(|p| url.starts_with(p)) {
         return Err("不支持打开该链接".into());
     }
-    app.opener().open_url(url, None::<&str>).map_err(|e| format!("无法打开链接：{e}"))
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("无法打开链接：{e}"))
 }
 
 // ───────────────────────── floating bar ─────────────────────────
@@ -581,9 +639,15 @@ mod tests {
     #[test]
     fn csv_parsing() {
         assert_eq!(parse_csv_words("word\nTauri\nMiMo\ntauri\n"), vec!["Tauri", "MiMo"]);
-        assert_eq!(parse_csv_words("\u{feff}Hoshiro,ignored\r\n\"Hello, World\",x\r\n"), vec!["Hoshiro", "Hello, World"]);
+        assert_eq!(
+            parse_csv_words("\u{feff}Hoshiro,ignored\r\n\"Hello, World\",x\r\n"),
+            vec!["Hoshiro", "Hello, World"]
+        );
         assert_eq!(parse_csv_words("词汇\n星辰\n\n  \n"), vec!["星辰"]);
-        assert_eq!(parse_csv_words("\"say \"\"hi\"\"\"\nplain"), vec!["say \"hi\"", "plain"]);
+        assert_eq!(
+            parse_csv_words("\"say \"\"hi\"\"\"\nplain"),
+            vec!["say \"hi\"", "plain"]
+        );
         assert!(parse_csv_words("").is_empty());
         let long = "x".repeat(70);
         assert_eq!(parse_csv_words(&format!("{long}\nok")), vec!["ok"]);
@@ -606,8 +670,10 @@ pub async fn update_profile(app: AppHandle, mut profile: PersonalProfile) -> Cmd
     let _gate = state.profile_gate.try_lock().map_err(|_| "请等待当前分析完成")?;
     let old = state.db.profile().map_err(any_err)?;
     profile.addendum_edited_by_user |= profile.prompt_addendum != old.prompt_addendum;
-    profile.updated_at = old.updated_at; profile.analyzed_sessions = old.analyzed_sessions;
-    profile.next_run_at = old.next_run_at; profile.last_error = old.last_error;
+    profile.updated_at = old.updated_at;
+    profile.analyzed_sessions = old.analyzed_sessions;
+    profile.next_run_at = old.next_run_at;
+    profile.last_error = old.last_error;
     profile.running = false;
     crate::personalize::sanitize(&mut profile);
     state.db.save_profile(&profile, &[]).map_err(any_err)?;
@@ -629,7 +695,9 @@ pub async fn reset_profile(app: AppHandle) -> CmdResult<PersonalProfile> {
 #[tauri::command]
 pub async fn get_usage(state: State<'_, AppState>, days: u32) -> CmdResult<UsageStats> {
     let db = state.db.clone();
-    blocking(move || crate::usage::summary(&db, days)).await?.map_err(any_err)
+    blocking(move || crate::usage::summary(&db, days))
+        .await?
+        .map_err(any_err)
 }
 
 /// App icons as PNG data URLs, keyed by bundle id (missing apps are omitted). Cached for the process lifetime.
@@ -645,8 +713,12 @@ pub async fn app_icons(bundle_ids: Vec<String>) -> CmdResult<std::collections::H
             let url = match cached {
                 Some(v) => v,
                 None => {
-                    let v = crate::platform::icons::app_icon_png(&id, 64)
-                        .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
+                    let v = crate::platform::icons::app_icon_png(&id, 64).map(|png| {
+                        format!(
+                            "data:image/png;base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(png)
+                        )
+                    });
                     CACHE.lock().insert(id.clone(), v.clone());
                     v
                 }

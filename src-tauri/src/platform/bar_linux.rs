@@ -21,7 +21,10 @@ struct BarState {
     visible: bool,
 }
 
-static STATE: Mutex<BarState> = Mutex::new(BarState { rects: Vec::new(), visible: false });
+static STATE: Mutex<BarState> = Mutex::new(BarState {
+    rects: Vec::new(),
+    visible: false,
+});
 
 fn run_on_main(app: &AppHandle, f: impl FnOnce() + Send + 'static) {
     if let Err(e) = app.run_on_main_thread(f) {
@@ -80,7 +83,9 @@ fn place(win: &gtk::ApplicationWindow) {
         }
         None => display.primary_monitor(),
     };
-    let Some(monitor) = monitor.or_else(|| display.monitor(0)) else { return };
+    let Some(monitor) = monitor.or_else(|| display.monitor(0)) else {
+        return;
+    };
     let area = monitor.workarea();
     let (w, h) = win.size();
     win.move_(area.x() + (area.width() - w) / 2, area.y() + area.height() - h);
@@ -122,7 +127,9 @@ pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
 pub fn show(app: &AppHandle) {
     let handle = app.clone();
     run_on_main(app, move || {
-        let Some(w) = handle.get_webview_window(LABEL) else { return };
+        let Some(w) = handle.get_webview_window(LABEL) else {
+            return;
+        };
         if let Ok(win) = w.gtk_window() {
             place(&win);
         }
@@ -172,9 +179,19 @@ mod tests {
 
     #[test]
     fn shape_covers_rects_with_slop() {
-        let r = HitRect { x: 10.4, y: 20.6, width: 100.0, height: 30.0 };
+        let r = HitRect {
+            x: 10.4,
+            y: 20.6,
+            width: 100.0,
+            height: 30.0,
+        };
         assert_eq!(shape_rects(&[r], 1.0), vec![(9, 19, 103, 33)]);
-        let empty = HitRect { x: 0.0, y: 0.0, width: 0.0, height: 10.0 };
+        let empty = HitRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 10.0,
+        };
         assert!(shape_rects(&[empty], 1.0).is_empty());
     }
 }

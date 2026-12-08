@@ -119,7 +119,12 @@ fn row_to_history(r: &Row<'_>) -> rusqlite::Result<HistoryRow> {
 }
 
 fn row_to_word(r: &Row<'_>) -> rusqlite::Result<DictionaryWord> {
-    Ok(DictionaryWord { id: r.get(0)?, word: r.get(1)?, source: r.get(2)?, created_at: r.get(3)? })
+    Ok(DictionaryWord {
+        id: r.get(0)?,
+        word: r.get(1)?,
+        source: r.get(2)?,
+        created_at: r.get(3)?,
+    })
 }
 
 fn migrate(conn: &Connection) -> anyhow::Result<()> {
@@ -158,7 +163,8 @@ fn migrate(conn: &Connection) -> anyhow::Result<()> {
         version = 1;
     }
     if version < 2 {
-        conn.execute_batch("BEGIN;
+        conn.execute_batch(
+            "BEGIN;
             CREATE TABLE edits (
                 history_id TEXT PRIMARY KEY, inserted TEXT NOT NULL, final_text TEXT NOT NULL,
                 app_name TEXT, created_at TEXT NOT NULL
@@ -176,7 +182,8 @@ fn migrate(conn: &Connection) -> anyhow::Result<()> {
                 DELETE FROM analyzed_sessions WHERE history_id = OLD.id;
             END;
             PRAGMA user_version = 2;
-            COMMIT;")?;
+            COMMIT;",
+        )?;
         version = 2;
     }
     if version < 3 {
@@ -242,14 +249,20 @@ impl Db {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         migrate(&conn)?;
-        Ok(Self { conn: Mutex::new(conn), recordings_dir })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            recordings_dir,
+        })
     }
 
     #[cfg(test)]
     pub fn open_in_memory(recordings_dir: PathBuf) -> anyhow::Result<Self> {
         let conn = Connection::open_in_memory()?;
         migrate(&conn)?;
-        Ok(Self { conn: Mutex::new(conn), recordings_dir })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            recordings_dir,
+        })
     }
 
     pub fn recordings_dir(&self) -> &Path {
@@ -290,7 +303,11 @@ impl Db {
     pub fn get_history(&self, id: &str) -> anyhow::Result<Option<HistoryRow>> {
         let conn = self.conn.lock();
         Ok(conn
-            .query_row(&format!("SELECT {HISTORY_COLS} FROM history WHERE id = ?1"), params![id], row_to_history)
+            .query_row(
+                &format!("SELECT {HISTORY_COLS} FROM history WHERE id = ?1"),
+                params![id],
+                row_to_history,
+            )
             .optional()?)
     }
 
@@ -332,14 +349,18 @@ impl Db {
     #[cfg(test)]
     pub fn count_history(&self) -> anyhow::Result<u64> {
         let conn = self.conn.lock();
-        Ok(conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get::<_, i64>(0))?.max(0) as u64)
+        Ok(conn
+            .query_row("SELECT COUNT(*) FROM history", [], |r| r.get::<_, i64>(0))?
+            .max(0) as u64)
     }
 
     /// Returns true if a row was removed.
     pub fn delete_history(&self, id: &str) -> anyhow::Result<bool> {
         let conn = self.conn.lock();
         let audio: Option<String> = conn
-            .query_row("SELECT audio_path FROM history WHERE id = ?1", params![id], |r| r.get(0))
+            .query_row("SELECT audio_path FROM history WHERE id = ?1", params![id], |r| {
+                r.get(0)
+            })
             .optional()?
             .flatten();
         let n = conn.execute("DELETE FROM history WHERE id = ?1", params![id])?;
@@ -415,8 +436,11 @@ impl Db {
         let tx = conn.transaction()?;
         let (mut imported, mut skipped) = (0u32, 0u32);
         for r in rows {
-            let exists: bool =
-                tx.query_row("SELECT EXISTS(SELECT 1 FROM history WHERE id = ?1)", params![r.id], |x| x.get(0))?;
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM history WHERE id = ?1)",
+                params![r.id],
+                |x| x.get(0),
+            )?;
             if exists {
                 skipped += 1;
                 continue;
@@ -452,25 +476,38 @@ impl Db {
 
     pub fn profile(&self) -> anyhow::Result<crate::types::PersonalProfile> {
         let conn = self.conn.lock();
-        let data: Option<String> = conn.query_row("SELECT data FROM personal_profile WHERE id=1", [], |r| r.get(0)).optional()?;
-        let mut p = data.map(|s| serde_json::from_str::<crate::types::PersonalProfile>(&s)).transpose()?.unwrap_or_default();
+        let data: Option<String> = conn
+            .query_row("SELECT data FROM personal_profile WHERE id=1", [], |r| r.get(0))
+            .optional()?;
+        let mut p = data
+            .map(|s| serde_json::from_str::<crate::types::PersonalProfile>(&s))
+            .transpose()?
+            .unwrap_or_default();
         p.pending_sessions = conn.query_row(
             "SELECT COUNT(*) FROM history h WHERE status='completed' AND mode <> 'ask'
-             AND raw_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM analyzed_sessions a WHERE a.history_id=h.id)", [], |r| r.get(0))?;
+             AND raw_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM analyzed_sessions a WHERE a.history_id=h.id)",
+            [],
+            |r| r.get(0),
+        )?;
         Ok(p)
     }
 
     pub fn save_profile(&self, p: &crate::types::PersonalProfile, ids: &[String]) -> anyhow::Result<()> {
         let mut conn = self.conn.lock();
         let tx = conn.transaction()?;
-        tx.execute("INSERT OR REPLACE INTO personal_profile VALUES(1, ?1)", [serde_json::to_string(p)?])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO personal_profile VALUES(1, ?1)",
+            [serde_json::to_string(p)?],
+        )?;
         for id in ids {
             tx.execute("INSERT OR IGNORE INTO analyzed_sessions VALUES(?1)", [id])?;
         }
         if !ids.is_empty() {
             for word in &p.vocabulary {
-                tx.execute("INSERT OR IGNORE INTO dictionary (id, word, source, created_at) VALUES (?1, ?2, 'auto', ?3)",
-                    params![uuid::Uuid::new_v4().to_string(), word, now_ts()])?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO dictionary (id, word, source, created_at) VALUES (?1, ?2, 'auto', ?3)",
+                    params![uuid::Uuid::new_v4().to_string(), word, now_ts()],
+                )?;
             }
         }
         tx.commit()?;
@@ -478,7 +515,9 @@ impl Db {
     }
 
     pub fn reset_profile(&self) -> anyhow::Result<()> {
-        self.conn.lock().execute_batch("BEGIN; DELETE FROM personal_profile; DELETE FROM analyzed_sessions; COMMIT;")?;
+        self.conn
+            .lock()
+            .execute_batch("BEGIN; DELETE FROM personal_profile; DELETE FROM analyzed_sessions; COMMIT;")?;
         Ok(())
     }
 
@@ -489,17 +528,24 @@ impl Db {
             FROM history h LEFT JOIN edits e ON e.history_id=h.id
             WHERE h.status='completed' AND h.mode <> 'ask' AND h.raw_text IS NOT NULL
             ORDER BY EXISTS(SELECT 1 FROM analyzed_sessions a WHERE a.history_id=h.id), h.created_at DESC, h.id DESC LIMIT 500")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, serde_json::json!({
-            "app": r.get::<_, Option<String>>(1)?, "raw": r.get::<_, String>(2)?,
-            "final": r.get::<_, Option<String>>(3)?, "inserted": r.get::<_, Option<String>>(4)?,
-            "user_final": r.get::<_, Option<String>>(5)?
-        }))))?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                serde_json::json!({
+                    "app": r.get::<_, Option<String>>(1)?, "raw": r.get::<_, String>(2)?,
+                    "final": r.get::<_, Option<String>>(3)?, "inserted": r.get::<_, Option<String>>(4)?,
+                    "user_final": r.get::<_, Option<String>>(5)?
+                }),
+            ))
+        })?;
         let mut out = Vec::new();
         let mut size = 0;
         for row in rows {
             let row = row?;
             let n = row.1.to_string().chars().count();
-            if size + n > 55_000 { continue; }
+            if size + n > 55_000 {
+                continue;
+            }
             size += n;
             out.push(row);
         }
@@ -511,26 +557,82 @@ impl Db {
         use crate::usage::{classify, latency, percentile, Kind};
         use chrono::{Datelike, Timelike};
         use std::collections::BTreeMap;
-        let cutoff = if days == 0 { String::new() } else {
+        let cutoff = if days == 0 {
+            String::new()
+        } else {
             (chrono::Local::now().date_naive() - chrono::Duration::days(days.min(366) as i64 - 1)).to_string()
         };
         let conn = self.conn.lock();
-        let mut stats = UsageStats { hours: vec![0; 24], weekdays: vec![0; 7], ..Default::default() };
-        let (mut daily, mut modes, mut apps, mut providers) = (BTreeMap::<String, UsageBucket>::new(), BTreeMap::<String, UsageBucket>::new(), BTreeMap::<String, UsageBucket>::new(), BTreeMap::<String, UsageBucket>::new());
+        let mut stats = UsageStats {
+            hours: vec![0; 24],
+            weekdays: vec![0; 7],
+            ..Default::default()
+        };
+        let (mut daily, mut modes, mut apps, mut providers) = (
+            BTreeMap::<String, UsageBucket>::new(),
+            BTreeMap::<String, UsageBucket>::new(),
+            BTreeMap::<String, UsageBucket>::new(),
+            BTreeMap::<String, UsageBucket>::new(),
+        );
         // Latency samples, overall and per model label.
         let (mut t_all, mut a_all, mut l_all) = (Vec::<u64>::new(), Vec::<u64>::new(), Vec::<u64>::new());
         let (mut a_by, mut l_by) = (BTreeMap::<String, Vec<u64>>::new(), BTreeMap::<String, Vec<u64>>::new());
         let mut session_secs_sum = 0.0;
         let mut stmt = conn.prepare(
             "SELECT created_at, mode, status, duration_secs, words, app_name, source, asr_ms, llm_ms, total_ms, asr_provider, llm_model, bundle_id FROM history")?;
-        type HRow = (String, String, String, f64, u64, Option<String>, String, Option<u64>, Option<u64>, Option<u64>, Option<String>, Option<String>, Option<String>);
-        let rows = stmt.query_map([], |r| Ok::<HRow, _>((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, Option<f64>>(3)?.unwrap_or(0.0), r.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
-            r.get(5)?, r.get::<_, Option<String>>(6)?.unwrap_or_default(), r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?)))?;
+        type HRow = (
+            String,
+            String,
+            String,
+            f64,
+            u64,
+            Option<String>,
+            String,
+            Option<u64>,
+            Option<u64>,
+            Option<u64>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let rows = stmt.query_map([], |r| {
+            Ok::<HRow, _>((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
+                r.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
+                r.get(5)?,
+                r.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+                r.get(10)?,
+                r.get(11)?,
+                r.get(12)?,
+            ))
+        })?;
         for row in rows {
-            let (ts, mode, status, audio, words, app, source, asr_ms, llm_ms, total_ms, asr_provider, llm_model, bundle_id) = row?;
+            let (
+                ts,
+                mode,
+                status,
+                audio,
+                words,
+                app,
+                source,
+                asr_ms,
+                llm_ms,
+                total_ms,
+                asr_provider,
+                llm_model,
+                bundle_id,
+            ) = row?;
             let local = DateTime::parse_from_rfc3339(&ts)?.with_timezone(&chrono::Local);
             let date = local.date_naive().to_string();
-            if date < cutoff { continue; }
+            if date < cutoff {
+                continue;
+            }
             stats.total.sessions += 1;
             match status.as_str() {
                 "completed" => stats.outcomes.completed += 1,
@@ -540,59 +642,123 @@ impl Db {
                 _ => {}
             }
             stats.error_sessions += u64::from(status == "error");
-            if status != "completed" { continue; }
+            if status != "completed" {
+                continue;
+            }
             stats.completed_sessions += 1;
             let app = match app.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
                 Some(a) => a.to_string(),
                 None if source == "typeless" => "Typeless 导入".to_string(),
                 None => "未知应用".to_string(),
             };
-            let bundle = bundle_id.filter(|b| !b.trim().is_empty())
+            let bundle = bundle_id
+                .filter(|b| !b.trim().is_empty())
                 .or_else(|| (app == "Typeless 导入").then(|| "now.typeless.desktop".to_string()));
-            for bucket in [&mut stats.total, daily.entry(date.clone()).or_default(), modes.entry(mode.clone()).or_default(), apps.entry(app.clone()).or_default()] {
-                bucket.words += words; bucket.audio_secs += audio;
+            for bucket in [
+                &mut stats.total,
+                daily.entry(date.clone()).or_default(),
+                modes.entry(mode.clone()).or_default(),
+                apps.entry(app.clone()).or_default(),
+            ] {
+                bucket.words += words;
+                bucket.audio_secs += audio;
             }
             daily.get_mut(&date).unwrap().sessions += 1;
             modes.get_mut(&mode).unwrap().sessions += 1;
             let app_bucket = apps.get_mut(&app).unwrap();
             app_bucket.sessions += 1;
-            if app_bucket.bundle_id.is_none() { app_bucket.bundle_id = bundle; }
+            if app_bucket.bundle_id.is_none() {
+                app_bucket.bundle_id = bundle;
+            }
             stats.hours[local.hour() as usize] += 1;
             stats.weekdays[local.weekday().num_days_from_monday() as usize] += 1;
             stats.longest_session_secs = stats.longest_session_secs.max(audio);
             session_secs_sum += audio;
-            if let Some(v) = total_ms { t_all.push(v); }
-            if let Some(v) = asr_ms { a_all.push(v); if let Some(p) = asr_provider { a_by.entry(p).or_default().push(v); } }
-            if let Some(v) = llm_ms { l_all.push(v); if let Some(m) = llm_model { l_by.entry(m).or_default().push(v); } }
+            if let Some(v) = total_ms {
+                t_all.push(v);
+            }
+            if let Some(v) = asr_ms {
+                a_all.push(v);
+                if let Some(p) = asr_provider {
+                    a_by.entry(p).or_default().push(v);
+                }
+            }
+            if let Some(v) = llm_ms {
+                l_all.push(v);
+                if let Some(m) = llm_model {
+                    l_by.entry(m).or_default().push(v);
+                }
+            }
         }
         let n = stats.completed_sessions.max(1) as f64;
         stats.average_session_secs = session_secs_sum / n;
         stats.average_words_per_session = stats.total.words as f64 / n;
-        stats.latency = crate::types::LatencyReport { total: latency(&mut t_all), asr: latency(&mut a_all), llm: latency(&mut l_all) };
+        stats.latency = crate::types::LatencyReport {
+            total: latency(&mut t_all),
+            asr: latency(&mut a_all),
+            llm: latency(&mut l_all),
+        };
 
-        let mut stmt = conn.prepare("SELECT created_at,provider,model,input_tokens,output_tokens,audio_secs,cached_tokens FROM usage")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<u64>>(3)?, r.get::<_, Option<u64>>(4)?, r.get::<_, f64>(5)?, r.get::<_, Option<u64>>(6)?)))?;
+        let mut stmt = conn.prepare(
+            "SELECT created_at,provider,model,input_tokens,output_tokens,audio_secs,cached_tokens FROM usage",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<u64>>(3)?,
+                r.get::<_, Option<u64>>(4)?,
+                r.get::<_, f64>(5)?,
+                r.get::<_, Option<u64>>(6)?,
+            ))
+        })?;
         for row in rows {
             let (ts, provider, model, input, output, audio, cached) = row?;
-            let date = DateTime::parse_from_rfc3339(&ts)?.with_timezone(&chrono::Local).date_naive().to_string();
-            if date < cutoff { continue; }
+            let date = DateTime::parse_from_rfc3339(&ts)?
+                .with_timezone(&chrono::Local)
+                .date_naive()
+                .to_string();
+            if date < cutoff {
+                continue;
+            }
             let kind = classify(&provider);
             // Speech services bill by audio time; missing token counts are normal, not "unreported".
             let unreported = kind == Kind::Llm && (input.is_none() || output.is_none());
-            let kind_total = if kind == Kind::Asr { &mut stats.asr_total } else { &mut stats.llm_total };
-            kind_total.requests += 1; kind_total.audio_secs += audio;
-            kind_total.input_tokens += input.unwrap_or(0); kind_total.output_tokens += output.unwrap_or(0);
-            kind_total.cached_tokens += cached.unwrap_or(0); kind_total.unreported_requests += u64::from(unreported);
+            let kind_total = if kind == Kind::Asr {
+                &mut stats.asr_total
+            } else {
+                &mut stats.llm_total
+            };
+            kind_total.requests += 1;
+            kind_total.audio_secs += audio;
+            kind_total.input_tokens += input.unwrap_or(0);
+            kind_total.output_tokens += output.unwrap_or(0);
+            kind_total.cached_tokens += cached.unwrap_or(0);
+            kind_total.unreported_requests += u64::from(unreported);
             let label = format!("{provider} · {model}");
-            let p = providers.entry(label.clone()).or_insert_with(|| UsageBucket { kind: kind.as_str().into(), ..Default::default() });
-            p.audio_secs += audio; p.cached_tokens += cached.unwrap_or(0);
+            let p = providers.entry(label.clone()).or_insert_with(|| UsageBucket {
+                kind: kind.as_str().into(),
+                ..Default::default()
+            });
+            p.audio_secs += audio;
+            p.cached_tokens += cached.unwrap_or(0);
             for bucket in [&mut stats.total, daily.entry(date).or_default(), p] {
-                bucket.requests += 1; bucket.input_tokens += input.unwrap_or(0); bucket.output_tokens += output.unwrap_or(0);
+                bucket.requests += 1;
+                bucket.input_tokens += input.unwrap_or(0);
+                bucket.output_tokens += output.unwrap_or(0);
                 bucket.unreported_requests += u64::from(unreported);
             }
         }
-        let buckets = |m: BTreeMap<String, UsageBucket>| m.into_iter().map(|(label, b)| UsageBucket { label, ..b }).collect::<Vec<_>>();
-        stats.days = buckets(daily); stats.modes = buckets(modes); stats.apps = buckets(apps); stats.providers = buckets(providers);
+        let buckets = |m: BTreeMap<String, UsageBucket>| {
+            m.into_iter()
+                .map(|(label, b)| UsageBucket { label, ..b })
+                .collect::<Vec<_>>()
+        };
+        stats.days = buckets(daily);
+        stats.modes = buckets(modes);
+        stats.apps = buckets(apps);
+        stats.providers = buckets(providers);
         for p in &mut stats.providers {
             let by = if p.kind == "asr" { &mut a_by } else { &mut l_by };
             if let Some(v) = by.get_mut(&p.label) {
@@ -601,15 +767,32 @@ impl Db {
                 p.median_ms = Some(percentile(v, 0.5));
             }
         }
-        stats.providers.sort_by(|a, b| b.requests.cmp(&a.requests).then_with(|| a.label.cmp(&b.label)));
+        stats
+            .providers
+            .sort_by(|a, b| b.requests.cmp(&a.requests).then_with(|| a.label.cmp(&b.label)));
         stats.asr_models = stats.providers.iter().filter(|p| p.kind == "asr").cloned().collect();
         stats.llm_models = stats.providers.iter().filter(|p| p.kind == "llm").cloned().collect();
-        stats.apps.sort_by(|a,b| b.words.cmp(&a.words).then_with(|| a.label.cmp(&b.label))); stats.apps.truncate(6);
-        (stats.dictionary_words, stats.auto_words) = conn.query_row("SELECT COUNT(*), COALESCE(SUM(source='auto'),0) FROM dictionary", [], |r| Ok((r.get(0)?,r.get(1)?)))?;
+        stats
+            .apps
+            .sort_by(|a, b| b.words.cmp(&a.words).then_with(|| a.label.cmp(&b.label)));
+        stats.apps.truncate(6);
+        (stats.dictionary_words, stats.auto_words) = conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(source='auto'),0) FROM dictionary",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         Ok(stats)
     }
 
-    pub fn record_usage_cached(&self, provider: &str, model: &str, input: Option<u64>, output: Option<u64>, cached: Option<u64>, audio: f64) -> anyhow::Result<()> {
+    pub fn record_usage_cached(
+        &self,
+        provider: &str,
+        model: &str,
+        input: Option<u64>,
+        output: Option<u64>,
+        cached: Option<u64>,
+        audio: f64,
+    ) -> anyhow::Result<()> {
         self.conn.lock().execute("INSERT INTO usage(created_at,provider,model,input_tokens,output_tokens,audio_secs,cached_tokens) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![now_ts(), provider, model, input.map(|v| v as i64), output.map(|v| v as i64), audio, cached.map(|v| v as i64)])?;
         Ok(())
@@ -667,7 +850,11 @@ impl Db {
             return Ok(None);
         }
         Ok(conn
-            .query_row("SELECT id, word, source, created_at FROM dictionary WHERE id = ?1", params![id], row_to_word)
+            .query_row(
+                "SELECT id, word, source, created_at FROM dictionary WHERE id = ?1",
+                params![id],
+                row_to_word,
+            )
             .optional()?)
     }
 
@@ -711,7 +898,9 @@ fn record_completed(conn: &Connection, row: &HistoryRow) -> anyhow::Result<()> {
     if row.status != "completed" {
         return Ok(());
     }
-    let Some(day) = local_day(&row.created_at) else { return Ok(()) };
+    let Some(day) = local_day(&row.created_at) else {
+        return Ok(());
+    };
     let prev = conn
         .query_row(
             "SELECT day, words, secs FROM counted_sessions WHERE history_id = ?1",
@@ -802,16 +991,25 @@ mod tests {
     }
 
     fn q(mode: Option<Mode>, search: Option<&str>) -> HistoryQuery {
-        HistoryQuery { mode, limit: 50, offset: 0, search: search.map(String::from) }
+        HistoryQuery {
+            mode,
+            limit: 50,
+            offset: 0,
+            search: search.map(String::from),
+        }
     }
 
     #[test]
     fn learning_commit_rolls_back_profile_markers_and_vocabulary_together() {
         let dir = tmp_dir();
         let db = Db::open_in_memory(dir.clone()).unwrap();
-        db.upsert_history(&row("learn", Mode::Dictation, "completed", "hello", &now_ts())).unwrap();
+        db.upsert_history(&row("learn", Mode::Dictation, "completed", "hello", &now_ts()))
+            .unwrap();
         db.conn.lock().execute_batch("CREATE TRIGGER reject_word BEFORE INSERT ON dictionary BEGIN SELECT RAISE(ABORT, 'test failure'); END;").unwrap();
-        let p = crate::types::PersonalProfile { vocabulary: vec!["Hoshiro".into()], ..Default::default() };
+        let p = crate::types::PersonalProfile {
+            vocabulary: vec!["Hoshiro".into()],
+            ..Default::default()
+        };
         assert!(db.save_profile(&p, &["learn".into()]).is_err());
         assert!(db.profile().unwrap().vocabulary.is_empty());
         assert_eq!(db.profile().unwrap().pending_sessions, 1);
@@ -826,21 +1024,51 @@ mod tests {
     fn migration_preserves_history_and_edits_follow_retention() {
         let dir = tmp_dir();
         let db = Db::open_in_memory(dir.clone()).unwrap();
-        let mut h = row("learn", Mode::Dictation, "completed", "请使用 Hoshiro 输入文字", &now_ts());
+        let mut h = row(
+            "learn",
+            Mode::Dictation,
+            "completed",
+            "请使用 Hoshiro 输入文字",
+            &now_ts(),
+        );
         db.upsert_history(&h).unwrap();
-        db.save_edit(&h.id, "请使用 Hoshira 输入文字", "请使用 Hoshiro 输入文字", Some("Notes")).unwrap();
-        let p = crate::types::PersonalProfile { analyzed_sessions: 1, ..Default::default() };
+        db.save_edit(
+            &h.id,
+            "请使用 Hoshira 输入文字",
+            "请使用 Hoshiro 输入文字",
+            Some("Notes"),
+        )
+        .unwrap();
+        let p = crate::types::PersonalProfile {
+            analyzed_sessions: 1,
+            ..Default::default()
+        };
         db.save_profile(&p, &[h.id.clone()]).unwrap();
         assert_eq!(db.profile().unwrap().pending_sessions, 0);
         h.refined_text = Some("retry".into());
         db.upsert_history(&h).unwrap();
-        assert_eq!(db.learning_samples().unwrap()[0].1["user_final"], "请使用 Hoshiro 输入文字");
+        assert_eq!(
+            db.learning_samples().unwrap()[0].1["user_final"],
+            "请使用 Hoshiro 输入文字"
+        );
         assert_eq!(db.profile().unwrap().pending_sessions, 0);
         db.delete_history(&h.id).unwrap();
         assert!(db.learning_samples().unwrap().is_empty());
-        assert_eq!(db.conn.lock().query_row("SELECT COUNT(*) FROM edits", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(
+            db.conn
+                .lock()
+                .query_row("SELECT COUNT(*) FROM edits", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
         db.save_edit(&h.id, "old", "late observation", None).unwrap();
-        assert_eq!(db.conn.lock().query_row("SELECT COUNT(*) FROM edits", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(
+            db.conn
+                .lock()
+                .query_row("SELECT COUNT(*) FROM edits", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -852,8 +1080,16 @@ mod tests {
             PRAGMA user_version=1;").unwrap();
         migrate(&conn).unwrap();
         migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 4);
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            4
+        );
     }
 
     #[test]
@@ -867,10 +1103,23 @@ mod tests {
             PRAGMA user_version=2;").unwrap();
         migrate(&v2).unwrap();
         migrate(&v2).unwrap();
-        assert_eq!(v2.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 4);
-        let (w, t, a): (i64, Option<i64>, Option<String>) = v2.query_row("SELECT words,total_ms,asr_provider FROM history WHERE id='old'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(
+            v2.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(),
+            4
+        );
+        let (w, t, a): (i64, Option<i64>, Option<String>) = v2
+            .query_row(
+                "SELECT words,total_ms,asr_provider FROM history WHERE id='old'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
         assert_eq!((w, t, a), (7, None, None));
-        assert_eq!(v2.query_row("SELECT input_tokens FROM usage", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        assert_eq!(
+            v2.query_row("SELECT input_tokens FROM usage", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
         v2.execute("UPDATE usage SET cached_tokens=3", []).unwrap();
     }
 
@@ -880,23 +1129,30 @@ mod tests {
         let db = Db::open_in_memory(dir.clone()).unwrap();
         let mut h = row("one", Mode::Dictation, "completed", "你好世界", &now_ts());
         h.duration_secs = 12.0;
-        db.upsert_history(&h).unwrap(); db.upsert_history(&h).unwrap();
+        db.upsert_history(&h).unwrap();
+        db.upsert_history(&h).unwrap();
         db.record_usage_cached("MiMo", "asr", None, None, None, 12.0).unwrap();
-        db.record_usage_cached("Gemini", "flash", Some(10), Some(20), None, 0.0).unwrap();
-        db.record_usage_cached("Gemini", "flash", Some(30), Some(5), None, 0.0).unwrap();
+        db.record_usage_cached("Gemini", "flash", Some(10), Some(20), None, 0.0)
+            .unwrap();
+        db.record_usage_cached("Gemini", "flash", Some(30), Some(5), None, 0.0)
+            .unwrap();
         let s = db.usage_stats(7).unwrap();
         assert_eq!(s.completed_sessions, 1);
-        assert_eq!(s.total.requests, 3); assert_eq!(s.total.input_tokens, 40);
+        assert_eq!(s.total.requests, 3);
+        assert_eq!(s.total.input_tokens, 40);
         assert_eq!(s.total.output_tokens, 25);
         // ASR rows are never "unreported"; only LLM calls without usage would be.
-        assert_eq!(s.total.unreported_requests, 0); assert_eq!(s.llm_total.unreported_requests, 0);
+        assert_eq!(s.total.unreported_requests, 0);
+        assert_eq!(s.llm_total.unreported_requests, 0);
         assert_eq!((s.asr_total.requests, s.llm_total.requests), (1, 2));
-        assert_eq!(s.asr_models.len(), 1); assert_eq!(s.llm_models.len(), 1);
+        assert_eq!(s.asr_models.len(), 1);
+        assert_eq!(s.llm_models.len(), 1);
         assert_eq!(s.llm_models[0].input_tokens, 40);
         assert_eq!(s.total.audio_secs, 12.0);
         db.delete_all_history().unwrap();
         let s = db.usage_stats(0).unwrap();
-        assert_eq!(s.total.sessions, 0); assert_eq!(s.total.requests, 3);
+        assert_eq!(s.total.sessions, 0);
+        assert_eq!(s.total.requests, 3);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -904,15 +1160,21 @@ mod tests {
     fn llm_without_usage_is_unreported_and_asr_is_not() {
         let dir = tmp_dir();
         let db = Db::open_in_memory(dir.clone()).unwrap();
-        db.record_usage_cached("Cloudflare", "whisper", None, None, None, 5.0).unwrap();
-        db.record_usage_cached("Gemini", "flash", None, None, None, 0.0).unwrap();
-        db.record_usage_cached("Anthropic", "haiku", Some(100), Some(10), Some(80), 0.0).unwrap();
+        db.record_usage_cached("Cloudflare", "whisper", None, None, None, 5.0)
+            .unwrap();
+        db.record_usage_cached("Gemini", "flash", None, None, None, 0.0)
+            .unwrap();
+        db.record_usage_cached("Anthropic", "haiku", Some(100), Some(10), Some(80), 0.0)
+            .unwrap();
         let s = db.usage_stats(0).unwrap();
         assert_eq!(s.asr_total.unreported_requests, 0);
         assert_eq!(s.llm_total.unreported_requests, 1);
         assert_eq!(s.llm_total.cached_tokens, 80);
         assert_eq!(s.asr_total.audio_secs, 5.0);
-        assert!(s.asr_models.iter().all(|m| m.kind == "asr" && m.unreported_requests == 0));
+        assert!(s
+            .asr_models
+            .iter()
+            .all(|m| m.kind == "asr" && m.unreported_requests == 0));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -930,7 +1192,8 @@ mod tests {
             r
         };
         for (i, t) in [1000u32, 2000, 3000, 4000, 10_000].into_iter().enumerate() {
-            db.upsert_history(&mk(&format!("c{i}"), "completed", &now_ts(), Some(t))).unwrap();
+            db.upsert_history(&mk(&format!("c{i}"), "completed", &now_ts(), Some(t)))
+                .unwrap();
         }
         db.upsert_history(&mk("old", "completed", &old, Some(500))).unwrap();
         db.upsert_history(&mk("legacy", "completed", &now_ts(), None)).unwrap();
@@ -941,7 +1204,8 @@ mod tests {
         t.source = "typeless".into();
         db.upsert_history(&t).unwrap();
         let s7 = db.usage_stats(7).unwrap();
-        assert_eq!(s7.outcomes.completed, 7); assert_eq!(s7.outcomes.error, 1);
+        assert_eq!(s7.outcomes.completed, 7);
+        assert_eq!(s7.outcomes.error, 1);
         assert_eq!((s7.outcomes.dismissed, s7.outcomes.empty), (1, 1));
         // only rows with timings count: 5 recent ones (the 20-day-old one is outside 7 days)
         assert_eq!(s7.latency.total.samples, 5);
@@ -962,11 +1226,21 @@ mod tests {
     fn learning_budget_keeps_records_whole_and_excludes_ask() {
         let dir = tmp_dir();
         let db = Db::open_in_memory(dir.clone()).unwrap();
-        db.upsert_history(&row("ask", Mode::Ask, "completed", "question", &now_ts())).unwrap();
-        db.upsert_history(&row("large", Mode::Dictation, "completed", &"字".repeat(40_000), &now_ts())).unwrap();
-        db.upsert_history(&row("small", Mode::Dictation, "completed", "你好", &now_ts())).unwrap();
+        db.upsert_history(&row("ask", Mode::Ask, "completed", "question", &now_ts()))
+            .unwrap();
+        db.upsert_history(&row(
+            "large",
+            Mode::Dictation,
+            "completed",
+            &"字".repeat(40_000),
+            &now_ts(),
+        ))
+        .unwrap();
+        db.upsert_history(&row("small", Mode::Dictation, "completed", "你好", &now_ts()))
+            .unwrap();
         let samples = db.learning_samples().unwrap();
-        assert_eq!(samples.len(), 1); assert_eq!(samples[0].0, "small");
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].0, "small");
         assert_eq!(db.profile().unwrap().pending_sessions, 2);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -975,12 +1249,30 @@ mod tests {
     fn history_roundtrip_and_filters() {
         let dir = tmp_dir();
         let db = Db::open_in_memory(dir.clone()).unwrap();
-        db.upsert_history(&row("a", Mode::Dictation, "completed", "hello world", "2026-10-01T10:00:00.000Z")).unwrap();
-        db.upsert_history(&row("b", Mode::Translation, "completed", "你好 100%", "2026-10-02T10:00:00.000Z")).unwrap();
-        db.upsert_history(&row("c", Mode::Ask, "error", "x", "2026-10-03T10:00:00.000Z")).unwrap();
+        db.upsert_history(&row(
+            "a",
+            Mode::Dictation,
+            "completed",
+            "hello world",
+            "2026-10-01T10:00:00.000Z",
+        ))
+        .unwrap();
+        db.upsert_history(&row(
+            "b",
+            Mode::Translation,
+            "completed",
+            "你好 100%",
+            "2026-10-02T10:00:00.000Z",
+        ))
+        .unwrap();
+        db.upsert_history(&row("c", Mode::Ask, "error", "x", "2026-10-03T10:00:00.000Z"))
+            .unwrap();
 
         let all = db.list_history(&q(None, None)).unwrap();
-        assert_eq!(all.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["c", "b", "a"]);
+        assert_eq!(
+            all.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["c", "b", "a"]
+        );
         assert_eq!(db.list_history(&q(Some(Mode::Translation), None)).unwrap().len(), 1);
         assert_eq!(db.list_history(&q(None, Some("hello"))).unwrap().len(), 1);
         assert_eq!(db.list_history(&q(None, Some("100%"))).unwrap().len(), 1);
@@ -1020,7 +1312,8 @@ mod tests {
     #[test]
     fn stale_processing_becomes_error() {
         let db = Db::open_in_memory(tmp_dir()).unwrap();
-        db.upsert_history(&row("p", Mode::Dictation, "processing", "", &now_ts())).unwrap();
+        db.upsert_history(&row("p", Mode::Dictation, "processing", "", &now_ts()))
+            .unwrap();
         assert_eq!(db.fail_stale_processing().unwrap(), 1);
         assert_eq!(db.get_history("p").unwrap().unwrap().status, "error");
     }
@@ -1028,7 +1321,9 @@ mod tests {
     #[test]
     fn dictionary_is_case_insensitive_unique() {
         let db = Db::open_in_memory(tmp_dir()).unwrap();
-        let added = db.add_words(&["Typeless".into(), "typeless".into(), "MiMo".into()], "manual").unwrap();
+        let added = db
+            .add_words(&["Typeless".into(), "typeless".into(), "MiMo".into()], "manual")
+            .unwrap();
         assert_eq!(added.len(), 2);
         let again = db.add_words(&["TYPELESS".into()], "auto").unwrap();
         assert!(again.is_empty());
@@ -1046,13 +1341,23 @@ mod tests {
     #[test]
     fn import_skips_existing() {
         let db = Db::open_in_memory(tmp_dir()).unwrap();
-        db.upsert_history(&row("a", Mode::Dictation, "completed", "one", "2026-10-01T10:00:00.000Z")).unwrap();
+        db.upsert_history(&row(
+            "a",
+            Mode::Dictation,
+            "completed",
+            "one",
+            "2026-10-01T10:00:00.000Z",
+        ))
+        .unwrap();
         let mut b = row("b", Mode::Dictation, "completed", "two", "2026-10-02T10:00:00.000Z");
         b.source = "typeless".into();
         let a2 = row("a", Mode::Dictation, "completed", "dup", "2026-10-01T10:00:00.000Z");
         let (i, s) = db.import_rows(&[a2, b]).unwrap();
         assert_eq!((i, s), (1, 1));
-        assert_eq!(db.get_history("a").unwrap().unwrap().refined_text.as_deref(), Some("one"));
+        assert_eq!(
+            db.get_history("a").unwrap().unwrap().refined_text.as_deref(),
+            Some("one")
+        );
         assert_eq!(db.stat_rows().unwrap().len(), 2);
     }
 
@@ -1065,16 +1370,21 @@ mod tests {
         a.duration_secs = 10.0;
         db.upsert_history(&a).unwrap();
         db.upsert_history(&a).unwrap(); // re-persist must not double count
-        // Retry with the same id adjusts the day by delta rather than re-adding.
+                                        // Retry with the same id adjusts the day by delta rather than re-adding.
         a.words = 12;
         a.duration_secs = 14.0;
         db.upsert_history(&a).unwrap();
-        db.upsert_history(&row("b", Mode::Dictation, "completed", "today", &now_ts())).unwrap();
-        db.upsert_history(&row("e", Mode::Dictation, "error", "x", &now_ts())).unwrap();
+        db.upsert_history(&row("b", Mode::Dictation, "completed", "today", &now_ts()))
+            .unwrap();
+        db.upsert_history(&row("e", Mode::Dictation, "error", "x", &now_ts()))
+            .unwrap();
 
         let rows = db.stat_rows().unwrap();
         assert_eq!(rows.len(), 2);
-        let old_day = DateTime::parse_from_rfc3339(&old_ts).unwrap().with_timezone(&chrono::Local).date_naive();
+        let old_day = DateTime::parse_from_rfc3339(&old_ts)
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .date_naive();
         let old = rows.iter().find(|r| r.0 == old_day).unwrap();
         assert_eq!((old.2, old.3), (12, 1));
         assert!((old.1 - 14.0).abs() < 1e-9);
@@ -1094,8 +1404,11 @@ mod tests {
             INSERT INTO usage(created_at,provider,model,audio_secs) VALUES('2026-10-01T02:00:00.000Z','MiMo','asr',5.0),('2026-10-01T02:00:01.000Z','Gemini','m',0.0);
             PRAGMA user_version=3;").unwrap();
         migrate(&conn).unwrap();
-        let (w, s, n): (i64, f64, i64) =
-            conn.query_row("SELECT words, secs, sessions FROM daily_stats", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        let (w, s, n): (i64, f64, i64) = conn
+            .query_row("SELECT words, secs, sessions FROM daily_stats", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
         assert_eq!((w, n), (0, 1)); // only the ASR call counts as a session
         assert!(s >= 5.0);
     }
@@ -1106,7 +1419,8 @@ mod tests {
         let p = dir.join("t.db");
         {
             let db = Db::open(&p, dir.join("rec")).unwrap();
-            db.upsert_history(&row("a", Mode::Dictation, "completed", "x", &now_ts())).unwrap();
+            db.upsert_history(&row("a", Mode::Dictation, "completed", "x", &now_ts()))
+                .unwrap();
         }
         let db = Db::open(&p, dir.join("rec")).unwrap();
         assert_eq!(db.count_history().unwrap(), 1);
@@ -1115,8 +1429,14 @@ mod tests {
 
     #[test]
     fn timestamp_normalisation() {
-        assert_eq!(normalize_ts("2026-10-09T18:57:31.104Z").unwrap(), "2026-10-09T18:57:31.104Z");
-        assert_eq!(normalize_ts("2026-10-09T20:57:31+02:00").unwrap(), "2026-10-09T18:57:31.000Z");
+        assert_eq!(
+            normalize_ts("2026-10-09T18:57:31.104Z").unwrap(),
+            "2026-10-09T18:57:31.104Z"
+        );
+        assert_eq!(
+            normalize_ts("2026-10-09T20:57:31+02:00").unwrap(),
+            "2026-10-09T18:57:31.000Z"
+        );
         assert_eq!(normalize_ts("2026-10-09 18:57:31").unwrap(), "2026-10-09T18:57:31.000Z");
         assert!(normalize_ts("garbage").is_none());
     }

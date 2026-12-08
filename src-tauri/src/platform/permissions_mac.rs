@@ -48,7 +48,10 @@ pub fn request_microphone() {
     };
     let media = NSString::from_str("soun");
     let handler = RcBlock::new(|granted: Bool| {
-        log::info!("microphone access {}", if granted.as_bool() { "granted" } else { "denied" });
+        log::info!(
+            "microphone access {}",
+            if granted.as_bool() { "granted" } else { "denied" }
+        );
     });
     unsafe {
         let _: () = msg_send![cls, requestAccessForMediaType: &*media, completionHandler: &*handler];

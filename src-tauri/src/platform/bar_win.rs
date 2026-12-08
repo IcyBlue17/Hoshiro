@@ -18,10 +18,10 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos,
-    GWL_EXSTYLE, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    WA_INACTIVE, WM_ACTIVATE, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WA_INACTIVE, WM_ACTIVATE, WM_MOUSEACTIVATE, WM_STYLECHANGING,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const LABEL: &str = "bar";
@@ -35,7 +35,12 @@ struct BarState {
     poller_running: bool,
 }
 
-static STATE: Mutex<BarState> = Mutex::new(BarState { rects: Vec::new(), visible: false, interactive: false, poller_running: false });
+static STATE: Mutex<BarState> = Mutex::new(BarState {
+    rects: Vec::new(),
+    visible: false,
+    interactive: false,
+    poller_running: false,
+});
 
 fn hwnd(app: &AppHandle) -> Option<HWND> {
     let w = app.get_webview_window(LABEL)?;
@@ -90,7 +95,9 @@ unsafe extern "system" fn bar_subclass(
 
 /// Must run on the thread that owns the window (subclassing is per thread): the main thread.
 pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
-    let window = app.get_webview_window(LABEL).ok_or_else(|| anyhow::anyhow!("bar window not found"))?;
+    let window = app
+        .get_webview_window(LABEL)
+        .ok_or_else(|| anyhow::anyhow!("bar window not found"))?;
     let h = hwnd(app).ok_or_else(|| anyhow::anyhow!("bar HWND unavailable"))?;
     unsafe {
         if !SetWindowSubclass(h, Some(bar_subclass), 1, 0).as_bool() {
@@ -99,7 +106,15 @@ pub fn setup(app: &AppHandle) -> anyhow::Result<()> {
         // Run the current style through WM_STYLECHANGING once.
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        let _ = SetWindowPos(
+            h,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
     }
     if let Err(e) = window.set_ignore_cursor_events(true) {
         log::warn!("bar: cannot enable click-through: {e}");
@@ -115,7 +130,10 @@ fn place(h: HWND) {
         let mut cursor = POINT::default();
         let _ = GetCursorPos(&mut cursor);
         let monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
-        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
         if !GetMonitorInfoW(monitor, &mut info).as_bool() {
             return;
         }
@@ -144,7 +162,9 @@ pub(crate) fn bottom_center(work: &RECT, w: i32, h: i32) -> (i32, i32) {
 pub fn show(app: &AppHandle) {
     let app2 = app.clone();
     run_on_main(app, move || {
-        let (Some(w), Some(h)) = (app2.get_webview_window(LABEL), hwnd(&app2)) else { return };
+        let (Some(w), Some(h)) = (app2.get_webview_window(LABEL), hwnd(&app2)) else {
+            return;
+        };
         place(h);
         // Through tao, so its VISIBLE flag stays right (it rewrites WS_VISIBLE on every style change). tao shows
         // with SW_SHOW, which activates even a WS_EX_NOACTIVATE window, so the previous foreground window gets
@@ -166,7 +186,15 @@ pub fn show(app: &AppHandle) {
                 }
             }
             // Re-assert topmost: other topmost windows (taskbar flyouts, overlays) may have come in front.
-            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                h,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
         STATE.lock().visible = true;
         ensure_poller(&app2);
@@ -220,7 +248,9 @@ fn ensure_poller(app: &AppHandle) {
         st.poller_running = true;
     }
     let app = app.clone();
-    let spawned = std::thread::Builder::new().name("hoshiro-bar-hit-test".into()).spawn(move || poll_loop(app));
+    let spawned = std::thread::Builder::new()
+        .name("hoshiro-bar-hit-test".into())
+        .spawn(move || poll_loop(app));
     if let Err(e) = spawned {
         log::error!("failed to start the bar hit-test poller: {e}");
         STATE.lock().poller_running = false;
@@ -228,7 +258,9 @@ fn ensure_poller(app: &AppHandle) {
 }
 
 fn any_button_down() -> bool {
-    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|vk| unsafe { GetAsyncKeyState(vk.0 as i32) } as u16 & 0x8000 != 0)
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .iter()
+        .any(|vk| unsafe { GetAsyncKeyState(vk.0 as i32) } as u16 & 0x8000 != 0)
 }
 
 /// Toggles click-through by comparing the cursor position with the reported hit rects.
@@ -278,10 +310,20 @@ mod tests {
     #[test]
     fn bottom_center_of_work_area() {
         // 2560x1440 with a 48 px taskbar at the bottom, window 840x690 (560x460 @150%)
-        let work = RECT { left: 0, top: 0, right: 2560, bottom: 1392 };
+        let work = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1392,
+        };
         assert_eq!(bottom_center(&work, 840, 690), (860, 702));
         // secondary monitor left of the primary
-        let work = RECT { left: -1920, top: 0, right: 0, bottom: 1040 };
+        let work = RECT {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
         assert_eq!(bottom_center(&work, 560, 460), (-1920 + 680, 580));
     }
 

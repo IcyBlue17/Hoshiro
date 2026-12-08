@@ -2,8 +2,8 @@
 
 use crate::state::AppState;
 use crate::types::{events, AlertAction, BarAlert, BarPhase, BarState, Mode, Settings};
-use std::collections::{HashMap, VecDeque};
 use parking_lot::Mutex;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 
@@ -65,7 +65,11 @@ impl AlertBuilder {
         self
     }
     pub fn action(mut self, id: &str, label: &str, style: &str) -> Self {
-        self.actions.push(AlertAction { id: id.into(), label: label.into(), style: style.into() });
+        self.actions.push(AlertAction {
+            id: id.into(),
+            label: label.into(),
+            style: style.into(),
+        });
         self
     }
     pub fn duration(mut self, ms: Option<u64>) -> Self {
@@ -92,7 +96,11 @@ impl AlertBuilder {
             duration_ms: self.duration_ms,
             tone: self.tone,
         };
-        let replaced = app.state::<AppState>().alerts.lock().insert(&self.kind, id.clone(), self.ctx);
+        let replaced = app
+            .state::<AppState>()
+            .alerts
+            .lock()
+            .insert(&self.kind, id.clone(), self.ctx);
         if let Some(old) = replaced {
             let _ = app.emit_to("bar", events::BAR_ALERT_DISMISS, old);
         }
@@ -110,7 +118,12 @@ pub fn dismiss_alert(app: &AppHandle, id: &str) {
 // ───────────────────────── bar state ─────────────────────────
 
 pub fn first_binding_label(settings: &Settings) -> String {
-    settings.shortcuts.dictation.first().map(|b| key_label(b)).unwrap_or_else(|| "fn".into())
+    settings
+        .shortcuts
+        .dictation
+        .first()
+        .map(|b| key_label(b))
+        .unwrap_or_else(|| "fn".into())
 }
 
 /// Human label for a binding such as "Fn" -> "fn", "RightOption" -> "右 ⌥" (Windows: "Ctrl+Cmd" -> "Ctrl+Win",
@@ -184,7 +197,10 @@ pub fn idle_phase(settings: &Settings) -> BarPhase {
 }
 
 pub fn translation_label(settings: &Settings) -> Option<String> {
-    settings.translation_targets.first().map(|c| crate::config::language_label(c))
+    settings
+        .translation_targets
+        .first()
+        .map(|c| crate::config::language_label(c))
 }
 
 /// Mutate the shared bar state and push it to the bar window.
@@ -250,7 +266,9 @@ pub fn take_pending_route() -> Option<String> {
 
 /// Show + focus the hub window, creating it if it was closed.
 pub fn show_main(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main").or_else(|| create_main(app)) else { return };
+    let Some(w) = app.get_webview_window("main").or_else(|| create_main(app)) else {
+        return;
+    };
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();

@@ -51,17 +51,32 @@ pub enum Muted {
 }
 
 fn get<T: Copy + Default>(object: u32, selector: u32, scope: u32, element: u32) -> Option<T> {
-    let addr = Address { selector, scope, element };
+    let addr = Address {
+        selector,
+        scope,
+        element,
+    };
     let mut value = T::default();
     let mut size = std::mem::size_of::<T>() as u32;
     let status = unsafe {
-        AudioObjectGetPropertyData(object, &addr, 0, std::ptr::null(), &mut size, &mut value as *mut T as *mut c_void)
+        AudioObjectGetPropertyData(
+            object,
+            &addr,
+            0,
+            std::ptr::null(),
+            &mut size,
+            &mut value as *mut T as *mut c_void,
+        )
     };
     (status == 0).then_some(value)
 }
 
 fn set<T: Copy>(object: u32, selector: u32, scope: u32, element: u32, value: T) -> bool {
-    let addr = Address { selector, scope, element };
+    let addr = Address {
+        selector,
+        scope,
+        element,
+    };
     let status = unsafe {
         AudioObjectSetPropertyData(
             object,
@@ -76,7 +91,11 @@ fn set<T: Copy>(object: u32, selector: u32, scope: u32, element: u32, value: T) 
 }
 
 fn settable(object: u32, selector: u32, scope: u32, element: u32) -> bool {
-    let addr = Address { selector, scope, element };
+    let addr = Address {
+        selector,
+        scope,
+        element,
+    };
     if unsafe { AudioObjectHasProperty(object, &addr) } == 0 {
         return false;
     }
@@ -100,7 +119,8 @@ pub fn mute() -> Option<Muted> {
         }
     } else {
         for ch in 1..=2u32 {
-            if settable(device, SEL_MUTE, SCOPE_OUTPUT, ch) && get::<u32>(device, SEL_MUTE, SCOPE_OUTPUT, ch) == Some(0) {
+            if settable(device, SEL_MUTE, SCOPE_OUTPUT, ch) && get::<u32>(device, SEL_MUTE, SCOPE_OUTPUT, ch) == Some(0)
+            {
                 elements.push(ch);
             }
         }
@@ -113,7 +133,10 @@ pub fn mute() -> Option<Muted> {
     }
     if !muted.is_empty() {
         log::debug!("muted output device {device} via mute switch {muted:?}");
-        return Some(Muted::Mute { device, elements: muted });
+        return Some(Muted::Mute {
+            device,
+            elements: muted,
+        });
     }
 
     // 2) No mute switch: drop the virtual main volume to zero.

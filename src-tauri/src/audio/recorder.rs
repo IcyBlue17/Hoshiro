@@ -58,11 +58,39 @@ pub trait RecorderSink: Send + Sync {
 pub fn classify_device(name: &str) -> &'static str {
     let n = name.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|k| n.contains(k));
-    if has(&["blackhole", "loopback", "virtual", "teams", "zoom", "soundflower", "aggregate", "multi-output", "obs"]) {
+    if has(&[
+        "blackhole",
+        "loopback",
+        "virtual",
+        "teams",
+        "zoom",
+        "soundflower",
+        "aggregate",
+        "multi-output",
+        "obs",
+    ]) {
         "virtual"
-    } else if has(&["airpods", "bluetooth", "buds", "beats", "wh-1000", "wf-1000", "powerbeats"]) {
+    } else if has(&[
+        "airpods",
+        "bluetooth",
+        "buds",
+        "beats",
+        "wh-1000",
+        "wf-1000",
+        "powerbeats",
+    ]) {
         "bluetooth"
-    } else if has(&["macbook", "built-in", "builtin", "内建", "内置", "imac", "mac mini", "mac studio", "studio display"]) {
+    } else if has(&[
+        "macbook",
+        "built-in",
+        "builtin",
+        "内建",
+        "内置",
+        "imac",
+        "mac mini",
+        "mac studio",
+        "studio display",
+    ]) {
         "builtin"
     } else if has(&["usb"]) {
         "usb"
@@ -136,7 +164,11 @@ pub(crate) struct ChunkConfig {
 impl Default for ChunkConfig {
     fn default() -> Self {
         let sr = TARGET_SAMPLE_RATE as usize;
-        Self { min_chunk_samples: 25 * sr, pause_frames: 350usize.div_ceil(FRAME_MS), max_chunk_samples: 90 * sr }
+        Self {
+            min_chunk_samples: 25 * sr,
+            pause_frames: 350usize.div_ceil(FRAME_MS),
+            max_chunk_samples: 90 * sr,
+        }
     }
 }
 
@@ -246,7 +278,10 @@ impl Processor {
             log::debug!("dropping silent chunk of {} samples", samples.len());
             return;
         }
-        let chunk = AudioChunk { index: self.next_index, samples };
+        let chunk = AudioChunk {
+            index: self.next_index,
+            samples,
+        };
         self.next_index += 1;
         self.sink.on_chunk(chunk);
     }
@@ -268,7 +303,10 @@ impl Processor {
         };
         let duration_secs = self.all.len() as f64 / TARGET_SAMPLE_RATE as f64;
         StopResult {
-            tail: AudioChunk { index: self.next_index, samples: tail_samples },
+            tail: AudioChunk {
+                index: self.next_index,
+                samples: tail_samples,
+            },
             all_samples: self.all,
             duration_secs,
             is_silent,
@@ -298,7 +336,9 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn new() -> Self {
-        Self { inner: Mutex::new(None) }
+        Self {
+            inner: Mutex::new(None),
+        }
     }
 
     pub fn list_devices() -> Vec<MicDevice> {
@@ -368,7 +408,12 @@ impl Recorder {
             .spawn(move || worker_main(rate, sink, msg_rx, failed))
             .context("spawn audio worker")?;
 
-        *guard = Some(Session { stop_stream: stop_tx, stream_thread, msg_tx, worker });
+        *guard = Some(Session {
+            stop_stream: stop_tx,
+            stream_thread,
+            msg_tx,
+            worker,
+        });
         Ok(())
     }
 
@@ -380,8 +425,13 @@ impl Recorder {
             log::warn!("mic stream thread did not stop in 3s; detaching");
         }
         let (tx, rx) = mpsc::channel();
-        session.msg_tx.send(Msg::Finish(tx)).map_err(|_| anyhow!("audio worker gone"))?;
-        let result = rx.recv_timeout(Duration::from_secs(10)).map_err(|_| anyhow!("audio worker did not finish"))?;
+        session
+            .msg_tx
+            .send(Msg::Finish(tx))
+            .map_err(|_| anyhow!("audio worker gone"))?;
+        let result = rx
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| anyhow!("audio worker did not finish"))?;
         if !join_bounded(session.worker, Duration::from_secs(3)) {
             log::warn!("audio worker did not stop in 3s; detaching");
         }
@@ -526,7 +576,12 @@ fn open_stream(device: &cpal::Device, tx: Sender<Msg>) -> anyhow::Result<(cpal::
     Ok((stream, rate, channels, format))
 }
 
-fn build<T>(device: &cpal::Device, config: &cpal::StreamConfig, channels: usize, tx: Sender<Msg>) -> anyhow::Result<cpal::Stream>
+fn build<T>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    channels: usize,
+    tx: Sender<Msg>,
+) -> anyhow::Result<cpal::Stream>
 where
     T: SizedSample + Send + 'static,
     f32: FromSample<T>,
@@ -559,7 +614,10 @@ mod tests {
 
     #[test]
     fn saved_mic_names_still_resolve() {
-        assert_eq!(name_match("Microphone (Realtek(R) Audio)", "Microphone (Realtek(R) Audio)"), 3);
+        assert_eq!(
+            name_match("Microphone (Realtek(R) Audio)", "Microphone (Realtek(R) Audio)"),
+            3
+        );
         assert_eq!(name_match("pipewire", " PipeWire "), 2);
         // A name saved by the older audio backend vs. the friendly name reported now, and back.
         assert_eq!(name_match("Microphone (Realtek(R) Audio)", "Microphone"), 1);
@@ -596,7 +654,9 @@ mod tests {
 
     fn silence(secs: f32) -> Vec<f32> {
         // faint deterministic noise around -70 dBFS
-        (0..(SR as f32 * secs) as usize).map(|n| 0.0003 * ((n * 7919 % 101) as f32 / 50.0 - 1.0)).collect()
+        (0..(SR as f32 * secs) as usize)
+            .map(|n| 0.0003 * ((n * 7919 % 101) as f32 / 50.0 - 1.0))
+            .collect()
     }
 
     fn run(parts: &[Vec<f32>], cfg: ChunkConfig) -> (Arc<TestSink>, StopResult) {
@@ -612,7 +672,11 @@ mod tests {
     }
 
     fn small_cfg() -> ChunkConfig {
-        ChunkConfig { min_chunk_samples: 2 * SR, pause_frames: 11, max_chunk_samples: 6 * SR }
+        ChunkConfig {
+            min_chunk_samples: 2 * SR,
+            pause_frames: 11,
+            max_chunk_samples: 6 * SR,
+        }
     }
 
     #[test]
@@ -698,7 +762,9 @@ mod tests {
     fn downsampling_input_works_end_to_end() {
         let sink = Arc::new(TestSink::default());
         let mut p = Processor::new(48_000, sink, ChunkConfig::default());
-        let input: Vec<f32> = (0..48_000).map(|n| 0.3 * (2.0 * PI * 1000.0 * n as f32 / 48_000.0).sin()).collect();
+        let input: Vec<f32> = (0..48_000)
+            .map(|n| 0.3 * (2.0 * PI * 1000.0 * n as f32 / 48_000.0).sin())
+            .collect();
         for c in input.chunks(1024) {
             p.push(c);
         }

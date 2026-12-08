@@ -36,73 +36,341 @@ pub const VK_NUMPAD_ENTER: u16 = 0x10D;
 /// Win32 virtual key -> canonical key name.
 #[cfg_attr(not(windows), allow(dead_code))]
 const WIN_KEYS: &[(u16, KeyName)] = &[
-    (0x41, "A"), (0x42, "B"), (0x43, "C"), (0x44, "D"), (0x45, "E"), (0x46, "F"), (0x47, "G"), (0x48, "H"),
-    (0x49, "I"), (0x4A, "J"), (0x4B, "K"), (0x4C, "L"), (0x4D, "M"), (0x4E, "N"), (0x4F, "O"), (0x50, "P"),
-    (0x51, "Q"), (0x52, "R"), (0x53, "S"), (0x54, "T"), (0x55, "U"), (0x56, "V"), (0x57, "W"), (0x58, "X"),
-    (0x59, "Y"), (0x5A, "Z"),
-    (0x30, "0"), (0x31, "1"), (0x32, "2"), (0x33, "3"), (0x34, "4"), (0x35, "5"), (0x36, "6"), (0x37, "7"),
-    (0x38, "8"), (0x39, "9"),
-    (0x70, "F1"), (0x71, "F2"), (0x72, "F3"), (0x73, "F4"), (0x74, "F5"), (0x75, "F6"), (0x76, "F7"),
-    (0x77, "F8"), (0x78, "F9"), (0x79, "F10"), (0x7A, "F11"), (0x7B, "F12"), (0x7C, "F13"), (0x7D, "F14"),
-    (0x7E, "F15"), (0x7F, "F16"), (0x80, "F17"), (0x81, "F18"), (0x82, "F19"), (0x83, "F20"), (0x84, "F21"),
-    (0x85, "F22"), (0x86, "F23"), (0x87, "F24"),
-    (0x25, "Left"), (0x27, "Right"), (0x28, "Down"), (0x26, "Up"),
-    (0x20, "Space"), (0x1B, "Esc"), (0x0D, "Enter"), (0x09, "Tab"), (0x08, "Backspace"), (0x2E, "Delete"),
-    (0x24, "Home"), (0x23, "End"), (0x21, "PageUp"), (0x22, "PageDown"), (0x2D, "Help"),
-    (0x14, "CapsLock"), (0x5D, "Menu"), (0x2C, "PrintScreen"), (0x91, "ScrollLock"), (0x13, "Pause"),
-    (0xBD, "-"), (0xBB, "="), (0xDB, "["), (0xDD, "]"), (0xDC, "\\"), (0xBA, ";"), (0xDE, "'"), (0xBC, ","),
-    (0xBE, "."), (0xBF, "/"), (0xC0, "`"),
-    (0x60, "Num0"), (0x61, "Num1"), (0x62, "Num2"), (0x63, "Num3"), (0x64, "Num4"), (0x65, "Num5"),
-    (0x66, "Num6"), (0x67, "Num7"), (0x68, "Num8"), (0x69, "Num9"), (VK_NUMPAD_ENTER, "NumEnter"),
+    (0x41, "A"),
+    (0x42, "B"),
+    (0x43, "C"),
+    (0x44, "D"),
+    (0x45, "E"),
+    (0x46, "F"),
+    (0x47, "G"),
+    (0x48, "H"),
+    (0x49, "I"),
+    (0x4A, "J"),
+    (0x4B, "K"),
+    (0x4C, "L"),
+    (0x4D, "M"),
+    (0x4E, "N"),
+    (0x4F, "O"),
+    (0x50, "P"),
+    (0x51, "Q"),
+    (0x52, "R"),
+    (0x53, "S"),
+    (0x54, "T"),
+    (0x55, "U"),
+    (0x56, "V"),
+    (0x57, "W"),
+    (0x58, "X"),
+    (0x59, "Y"),
+    (0x5A, "Z"),
+    (0x30, "0"),
+    (0x31, "1"),
+    (0x32, "2"),
+    (0x33, "3"),
+    (0x34, "4"),
+    (0x35, "5"),
+    (0x36, "6"),
+    (0x37, "7"),
+    (0x38, "8"),
+    (0x39, "9"),
+    (0x70, "F1"),
+    (0x71, "F2"),
+    (0x72, "F3"),
+    (0x73, "F4"),
+    (0x74, "F5"),
+    (0x75, "F6"),
+    (0x76, "F7"),
+    (0x77, "F8"),
+    (0x78, "F9"),
+    (0x79, "F10"),
+    (0x7A, "F11"),
+    (0x7B, "F12"),
+    (0x7C, "F13"),
+    (0x7D, "F14"),
+    (0x7E, "F15"),
+    (0x7F, "F16"),
+    (0x80, "F17"),
+    (0x81, "F18"),
+    (0x82, "F19"),
+    (0x83, "F20"),
+    (0x84, "F21"),
+    (0x85, "F22"),
+    (0x86, "F23"),
+    (0x87, "F24"),
+    (0x25, "Left"),
+    (0x27, "Right"),
+    (0x28, "Down"),
+    (0x26, "Up"),
+    (0x20, "Space"),
+    (0x1B, "Esc"),
+    (0x0D, "Enter"),
+    (0x09, "Tab"),
+    (0x08, "Backspace"),
+    (0x2E, "Delete"),
+    (0x24, "Home"),
+    (0x23, "End"),
+    (0x21, "PageUp"),
+    (0x22, "PageDown"),
+    (0x2D, "Help"),
+    (0x14, "CapsLock"),
+    (0x5D, "Menu"),
+    (0x2C, "PrintScreen"),
+    (0x91, "ScrollLock"),
+    (0x13, "Pause"),
+    (0xBD, "-"),
+    (0xBB, "="),
+    (0xDB, "["),
+    (0xDD, "]"),
+    (0xDC, "\\"),
+    (0xBA, ";"),
+    (0xDE, "'"),
+    (0xBC, ","),
+    (0xBE, "."),
+    (0xBF, "/"),
+    (0xC0, "`"),
+    (0x60, "Num0"),
+    (0x61, "Num1"),
+    (0x62, "Num2"),
+    (0x63, "Num3"),
+    (0x64, "Num4"),
+    (0x65, "Num5"),
+    (0x66, "Num6"),
+    (0x67, "Num7"),
+    (0x68, "Num8"),
+    (0x69, "Num9"),
+    (VK_NUMPAD_ENTER, "NumEnter"),
     // modifiers
-    (0xA0, "LeftShift"), (0xA1, "RightShift"), (0xA2, "LeftCtrl"), (0xA3, "RightCtrl"),
-    (0xA4, "LeftOption"), (0xA5, "RightOption"), (0x5B, "LeftCmd"), (0x5C, "RightCmd"),
+    (0xA0, "LeftShift"),
+    (0xA1, "RightShift"),
+    (0xA2, "LeftCtrl"),
+    (0xA3, "RightCtrl"),
+    (0xA4, "LeftOption"),
+    (0xA5, "RightOption"),
+    (0x5B, "LeftCmd"),
+    (0x5C, "RightCmd"),
 ];
 
 /// Linux evdev key code (`KEY_*` in input-event-codes.h) -> canonical key name.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const LINUX_KEYS: &[(u16, KeyName)] = &[
-    (30, "A"), (48, "B"), (46, "C"), (32, "D"), (18, "E"), (33, "F"), (34, "G"), (35, "H"), (23, "I"),
-    (36, "J"), (37, "K"), (38, "L"), (50, "M"), (49, "N"), (24, "O"), (25, "P"), (16, "Q"), (19, "R"),
-    (31, "S"), (20, "T"), (22, "U"), (47, "V"), (17, "W"), (45, "X"), (21, "Y"), (44, "Z"),
-    (11, "0"), (2, "1"), (3, "2"), (4, "3"), (5, "4"), (6, "5"), (7, "6"), (8, "7"), (9, "8"), (10, "9"),
-    (59, "F1"), (60, "F2"), (61, "F3"), (62, "F4"), (63, "F5"), (64, "F6"), (65, "F7"), (66, "F8"),
-    (67, "F9"), (68, "F10"), (87, "F11"), (88, "F12"), (183, "F13"), (184, "F14"), (185, "F15"), (186, "F16"),
-    (187, "F17"), (188, "F18"), (189, "F19"), (190, "F20"), (191, "F21"), (192, "F22"), (193, "F23"),
-    (105, "Left"), (106, "Right"), (108, "Down"), (103, "Up"),
-    (57, "Space"), (1, "Esc"), (28, "Enter"), (15, "Tab"), (14, "Backspace"), (111, "Delete"),
-    (102, "Home"), (107, "End"), (104, "PageUp"), (109, "PageDown"), (110, "Help"),
-    (58, "CapsLock"), (127, "Menu"), (99, "PrintScreen"), (70, "ScrollLock"), (119, "Pause"),
-    (12, "-"), (13, "="), (26, "["), (27, "]"), (43, "\\"), (39, ";"), (40, "'"), (51, ","),
-    (52, "."), (53, "/"), (41, "`"),
-    (82, "Num0"), (79, "Num1"), (80, "Num2"), (81, "Num3"), (75, "Num4"), (76, "Num5"),
-    (77, "Num6"), (71, "Num7"), (72, "Num8"), (73, "Num9"), (96, "NumEnter"),
+    (30, "A"),
+    (48, "B"),
+    (46, "C"),
+    (32, "D"),
+    (18, "E"),
+    (33, "F"),
+    (34, "G"),
+    (35, "H"),
+    (23, "I"),
+    (36, "J"),
+    (37, "K"),
+    (38, "L"),
+    (50, "M"),
+    (49, "N"),
+    (24, "O"),
+    (25, "P"),
+    (16, "Q"),
+    (19, "R"),
+    (31, "S"),
+    (20, "T"),
+    (22, "U"),
+    (47, "V"),
+    (17, "W"),
+    (45, "X"),
+    (21, "Y"),
+    (44, "Z"),
+    (11, "0"),
+    (2, "1"),
+    (3, "2"),
+    (4, "3"),
+    (5, "4"),
+    (6, "5"),
+    (7, "6"),
+    (8, "7"),
+    (9, "8"),
+    (10, "9"),
+    (59, "F1"),
+    (60, "F2"),
+    (61, "F3"),
+    (62, "F4"),
+    (63, "F5"),
+    (64, "F6"),
+    (65, "F7"),
+    (66, "F8"),
+    (67, "F9"),
+    (68, "F10"),
+    (87, "F11"),
+    (88, "F12"),
+    (183, "F13"),
+    (184, "F14"),
+    (185, "F15"),
+    (186, "F16"),
+    (187, "F17"),
+    (188, "F18"),
+    (189, "F19"),
+    (190, "F20"),
+    (191, "F21"),
+    (192, "F22"),
+    (193, "F23"),
+    (105, "Left"),
+    (106, "Right"),
+    (108, "Down"),
+    (103, "Up"),
+    (57, "Space"),
+    (1, "Esc"),
+    (28, "Enter"),
+    (15, "Tab"),
+    (14, "Backspace"),
+    (111, "Delete"),
+    (102, "Home"),
+    (107, "End"),
+    (104, "PageUp"),
+    (109, "PageDown"),
+    (110, "Help"),
+    (58, "CapsLock"),
+    (127, "Menu"),
+    (99, "PrintScreen"),
+    (70, "ScrollLock"),
+    (119, "Pause"),
+    (12, "-"),
+    (13, "="),
+    (26, "["),
+    (27, "]"),
+    (43, "\\"),
+    (39, ";"),
+    (40, "'"),
+    (51, ","),
+    (52, "."),
+    (53, "/"),
+    (41, "`"),
+    (82, "Num0"),
+    (79, "Num1"),
+    (80, "Num2"),
+    (81, "Num3"),
+    (75, "Num4"),
+    (76, "Num5"),
+    (77, "Num6"),
+    (71, "Num7"),
+    (72, "Num8"),
+    (73, "Num9"),
+    (96, "NumEnter"),
     // modifiers (KEY_F24 = 194 is our mask key and stays unnamed)
-    (464, "Fn"), (42, "LeftShift"), (54, "RightShift"), (29, "LeftCtrl"), (97, "RightCtrl"),
-    (56, "LeftOption"), (100, "RightOption"), (125, "LeftCmd"), (126, "RightCmd"),
+    (464, "Fn"),
+    (42, "LeftShift"),
+    (54, "RightShift"),
+    (29, "LeftCtrl"),
+    (97, "RightCtrl"),
+    (56, "LeftOption"),
+    (100, "RightOption"),
+    (125, "LeftCmd"),
+    (126, "RightCmd"),
 ];
 
 /// macOS virtual keycode -> canonical key name.
 #[cfg_attr(any(windows, target_os = "linux"), allow(dead_code))]
 const MAC_KEYS: &[(u16, KeyName)] = &[
-    (0, "A"), (11, "B"), (8, "C"), (2, "D"), (14, "E"), (3, "F"), (5, "G"), (4, "H"), (34, "I"),
-    (38, "J"), (40, "K"), (37, "L"), (46, "M"), (45, "N"), (31, "O"), (35, "P"), (12, "Q"),
-    (15, "R"), (1, "S"), (17, "T"), (32, "U"), (9, "V"), (13, "W"), (7, "X"), (16, "Y"), (6, "Z"),
-    (29, "0"), (18, "1"), (19, "2"), (20, "3"), (21, "4"), (23, "5"), (22, "6"), (26, "7"),
-    (28, "8"), (25, "9"),
-    (122, "F1"), (120, "F2"), (99, "F3"), (118, "F4"), (96, "F5"), (97, "F6"), (98, "F7"),
-    (100, "F8"), (101, "F9"), (109, "F10"), (103, "F11"), (111, "F12"), (105, "F13"), (107, "F14"),
-    (113, "F15"), (106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20"),
-    (123, "Left"), (124, "Right"), (125, "Down"), (126, "Up"),
-    (49, "Space"), (53, "Esc"), (36, "Enter"), (48, "Tab"), (51, "Backspace"), (117, "Delete"),
-    (115, "Home"), (119, "End"), (116, "PageUp"), (121, "PageDown"), (114, "Help"),
-    (27, "-"), (24, "="), (33, "["), (30, "]"), (42, "\\"), (41, ";"), (39, "'"), (43, ","),
-    (47, "."), (44, "/"), (50, "`"),
-    (82, "Num0"), (83, "Num1"), (84, "Num2"), (85, "Num3"), (86, "Num4"), (87, "Num5"),
-    (88, "Num6"), (89, "Num7"), (91, "Num8"), (92, "Num9"), (76, "NumEnter"),
+    (0, "A"),
+    (11, "B"),
+    (8, "C"),
+    (2, "D"),
+    (14, "E"),
+    (3, "F"),
+    (5, "G"),
+    (4, "H"),
+    (34, "I"),
+    (38, "J"),
+    (40, "K"),
+    (37, "L"),
+    (46, "M"),
+    (45, "N"),
+    (31, "O"),
+    (35, "P"),
+    (12, "Q"),
+    (15, "R"),
+    (1, "S"),
+    (17, "T"),
+    (32, "U"),
+    (9, "V"),
+    (13, "W"),
+    (7, "X"),
+    (16, "Y"),
+    (6, "Z"),
+    (29, "0"),
+    (18, "1"),
+    (19, "2"),
+    (20, "3"),
+    (21, "4"),
+    (23, "5"),
+    (22, "6"),
+    (26, "7"),
+    (28, "8"),
+    (25, "9"),
+    (122, "F1"),
+    (120, "F2"),
+    (99, "F3"),
+    (118, "F4"),
+    (96, "F5"),
+    (97, "F6"),
+    (98, "F7"),
+    (100, "F8"),
+    (101, "F9"),
+    (109, "F10"),
+    (103, "F11"),
+    (111, "F12"),
+    (105, "F13"),
+    (107, "F14"),
+    (113, "F15"),
+    (106, "F16"),
+    (64, "F17"),
+    (79, "F18"),
+    (80, "F19"),
+    (90, "F20"),
+    (123, "Left"),
+    (124, "Right"),
+    (125, "Down"),
+    (126, "Up"),
+    (49, "Space"),
+    (53, "Esc"),
+    (36, "Enter"),
+    (48, "Tab"),
+    (51, "Backspace"),
+    (117, "Delete"),
+    (115, "Home"),
+    (119, "End"),
+    (116, "PageUp"),
+    (121, "PageDown"),
+    (114, "Help"),
+    (27, "-"),
+    (24, "="),
+    (33, "["),
+    (30, "]"),
+    (42, "\\"),
+    (41, ";"),
+    (39, "'"),
+    (43, ","),
+    (47, "."),
+    (44, "/"),
+    (50, "`"),
+    (82, "Num0"),
+    (83, "Num1"),
+    (84, "Num2"),
+    (85, "Num3"),
+    (86, "Num4"),
+    (87, "Num5"),
+    (88, "Num6"),
+    (89, "Num7"),
+    (91, "Num8"),
+    (92, "Num9"),
+    (76, "NumEnter"),
     // modifiers
-    (63, "Fn"), (56, "LeftShift"), (60, "RightShift"), (59, "LeftCtrl"), (62, "RightCtrl"),
-    (58, "LeftOption"), (61, "RightOption"), (55, "LeftCmd"), (54, "RightCmd"),
+    (63, "Fn"),
+    (56, "LeftShift"),
+    (60, "RightShift"),
+    (59, "LeftCtrl"),
+    (62, "RightCtrl"),
+    (58, "LeftOption"),
+    (61, "RightOption"),
+    (55, "LeftCmd"),
+    (54, "RightCmd"),
 ];
 
 /// Mouse button number (0-based: 2 = middle, 3/4 = side buttons) -> name. Buttons 0/1 (left/right) are never tapped.
@@ -439,7 +707,9 @@ enum Found {
     None,
     /// Matched, but one of the keys was already "consumed" by a previous action (e.g. the Fn that just finished a session).
     Blocked,
-    Hit { used: Vec<KeyName> },
+    Hit {
+        used: Vec<KeyName>,
+    },
 }
 
 #[derive(Default)]
@@ -653,8 +923,18 @@ impl GestureMachine {
                 self.pending_tap = None;
                 self.mode = Mode::Dictation;
                 let locked = self.toggle;
-                self.assume(if locked { SessionPhase::RecordingLocked } else { SessionPhase::RecordingPtt }, t);
-                out.actions.push(HotkeyAction::Start { mode: Mode::Dictation, locked });
+                self.assume(
+                    if locked {
+                        SessionPhase::RecordingLocked
+                    } else {
+                        SessionPhase::RecordingPtt
+                    },
+                    t,
+                );
+                out.actions.push(HotkeyAction::Start {
+                    mode: Mode::Dictation,
+                    locked,
+                });
                 self.swallow_if_regular(key, out);
                 return;
             }
@@ -749,7 +1029,10 @@ impl GestureMachine {
         } else if let Some(ptt) = self.ptt.as_ref() {
             // Toggle mode, dictation key still held from the start press: same "used as a modifier" rule as push-to-talk,
             // so Fn+Arrow / Fn+F5 never leave a stuck recording. Once the key is released this no longer applies.
-            if !ptt.keys.contains(&key) && !self.is_dictation_key(key) && t.saturating_sub(ptt.down_at) < OTHER_KEY_WINDOW_MS {
+            if !ptt.keys.contains(&key)
+                && !self.is_dictation_key(key)
+                && t.saturating_sub(ptt.down_at) < OTHER_KEY_WINDOW_MS
+            {
                 self.ptt = None;
                 self.assume(SessionPhase::Idle, t);
                 out.actions.push(HotkeyAction::CancelSilently);
@@ -867,7 +1150,10 @@ mod tests {
     }
 
     fn toggle_sim() -> Sim {
-        Sim::new(&ShortcutBindings { trigger: TriggerMode::Toggle, ..ShortcutBindings::mac_defaults() })
+        Sim::new(&ShortcutBindings {
+            trigger: TriggerMode::Toggle,
+            ..ShortcutBindings::mac_defaults()
+        })
     }
 
     /// Simulates the controller: its phase follows the actions immediately.
@@ -879,7 +1165,11 @@ mod tests {
 
     impl Sim {
         fn new(b: &ShortcutBindings) -> Self {
-            Self { m: GestureMachine::new(b), phase: Idle, t: 1000 }
+            Self {
+                m: GestureMachine::new(b),
+                phase: Idle,
+                t: 1000,
+            }
         }
         fn default() -> Self {
             Self::new(&ShortcutBindings::mac_defaults())
@@ -904,7 +1194,14 @@ mod tests {
         }
         fn ev(&mut self, key: KeyName, down: bool, dt: u64) -> Outcome {
             self.t += dt;
-            let o = self.m.handle(KeyEvent { key, down, t_ms: self.t }, self.phase);
+            let o = self.m.handle(
+                KeyEvent {
+                    key,
+                    down,
+                    t_ms: self.t,
+                },
+                self.phase,
+            );
             self.apply(&o.actions);
             o
         }
@@ -1116,7 +1413,10 @@ mod tests {
         assert!(o.swallow);
         assert!(s.down("Space", 30).swallow, "autorepeat swallowed");
         assert!(s.up("Space", 50).swallow);
-        assert!(s.up("Fn", 50).actions.is_empty(), "locked now: releasing Fn does not finish");
+        assert!(
+            s.up("Fn", 50).actions.is_empty(),
+            "locked now: releasing Fn does not finish"
+        );
         assert_eq!(s.phase, RecordingLocked);
         // Fn again finishes the locked ask session.
         assert_eq!(s.down("Fn", 800).actions, vec![HotkeyAction::Finish]);
@@ -1127,7 +1427,12 @@ mod tests {
         let mut s = Sim::default();
         s.down("Fn", 0);
         let o = s.down("LeftShift", 300);
-        assert_eq!(o.actions, vec![HotkeyAction::SwitchMode { mode: Mode::Translation }]);
+        assert_eq!(
+            o.actions,
+            vec![HotkeyAction::SwitchMode {
+                mode: Mode::Translation
+            }]
+        );
         assert!(!o.swallow, "modifier events are never swallowed");
         s.up("LeftShift", 100);
         s.up("Fn", 20);
@@ -1237,7 +1542,12 @@ mod tests {
 
     #[test]
     fn multiple_dictation_bindings() {
-        let mut s = Sim::new(&bindings(&["Fn", "Help", "RightOption"], &["Fn+Space"], &["Fn+LeftShift"], &[]));
+        let mut s = Sim::new(&bindings(
+            &["Fn", "Help", "RightOption"],
+            &["Fn+Space"],
+            &["Fn+LeftShift"],
+            &[],
+        ));
         // Fn
         assert_eq!(s.down("Fn", 0).actions, start(Mode::Dictation, false));
         assert_eq!(s.up("Fn", 700).actions, vec![HotkeyAction::Finish]);
@@ -1343,16 +1653,51 @@ mod tests {
     fn lagging_controller_phase_does_not_confuse_machine() {
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
         // Controller keeps reporting Idle (it has not processed Start yet).
-        let o = m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
+        let o = m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: true,
+                t_ms: 0,
+            },
+            Idle,
+        );
         assert_eq!(o.actions, start(Mode::Dictation, false));
-        let o = m.handle(KeyEvent { key: "Space", down: true, t_ms: 100 }, Idle);
+        let o = m.handle(
+            KeyEvent {
+                key: "Space",
+                down: true,
+                t_ms: 100,
+            },
+            Idle,
+        );
         assert_eq!(o.actions, vec![HotkeyAction::SwitchMode { mode: Mode::Ask }]);
-        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 200 }, Idle);
+        let o = m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: false,
+                t_ms: 200,
+            },
+            Idle,
+        );
         assert!(o.actions.is_empty());
 
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
-        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 600 }, RecordingPtt);
+        m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: true,
+                t_ms: 0,
+            },
+            Idle,
+        );
+        let o = m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: false,
+                t_ms: 600,
+            },
+            RecordingPtt,
+        );
         assert_eq!(o.actions, vec![HotkeyAction::Finish]);
     }
 
@@ -1360,8 +1705,22 @@ mod tests {
     fn rejected_start_still_gets_its_closing_action() {
         // Controller never left Idle (e.g. mic failure) and the grace period expired: release still finishes.
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
-        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 2000 }, Idle);
+        m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: true,
+                t_ms: 0,
+            },
+            Idle,
+        );
+        let o = m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: false,
+                t_ms: 2000,
+            },
+            Idle,
+        );
         assert_eq!(o.actions, vec![HotkeyAction::Finish]);
     }
 
@@ -1369,8 +1728,22 @@ mod tests {
     fn controller_finished_on_its_own_means_release_is_inert() {
         // 20 minute auto-finish: controller is Processing when the user finally releases.
         let mut m = GestureMachine::new(&ShortcutBindings::mac_defaults());
-        m.handle(KeyEvent { key: "Fn", down: true, t_ms: 0 }, Idle);
-        let o = m.handle(KeyEvent { key: "Fn", down: false, t_ms: 5_000_000 }, Processing);
+        m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: true,
+                t_ms: 0,
+            },
+            Idle,
+        );
+        let o = m.handle(
+            KeyEvent {
+                key: "Fn",
+                down: false,
+                t_ms: 5_000_000,
+            },
+            Processing,
+        );
         assert!(o.actions.is_empty());
     }
 
@@ -1408,18 +1781,34 @@ mod tests {
     #[test]
     fn parse_bindings() {
         assert_eq!(parse_binding("Fn"), Some(vec![KeySpec::Key("Fn")]));
-        assert_eq!(parse_binding("Fn+LeftShift"), Some(vec![KeySpec::Key("Fn"), KeySpec::Key("LeftShift")]));
+        assert_eq!(
+            parse_binding("Fn+LeftShift"),
+            Some(vec![KeySpec::Key("Fn"), KeySpec::Key("LeftShift")])
+        );
         assert_eq!(
             parse_binding("Ctrl+Cmd+V"),
-            Some(vec![KeySpec::Any(Family::Ctrl), KeySpec::Any(Family::Cmd), KeySpec::Key("V")])
+            Some(vec![
+                KeySpec::Any(Family::Ctrl),
+                KeySpec::Any(Family::Cmd),
+                KeySpec::Key("V")
+            ])
         );
         assert_eq!(parse_binding("Left Shift"), Some(vec![KeySpec::Key("LeftShift")]));
         assert_eq!(parse_binding("right option"), Some(vec![KeySpec::Key("RightOption")]));
         assert_eq!(parse_binding("Help"), Some(vec![KeySpec::Key("Help")]));
-        assert_eq!(parse_binding("fn+space"), Some(vec![KeySpec::Key("Fn"), KeySpec::Key("Space")]));
-        assert_eq!(parse_binding("Cmd+ArrowUp"), Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("Up")]));
+        assert_eq!(
+            parse_binding("fn+space"),
+            Some(vec![KeySpec::Key("Fn"), KeySpec::Key("Space")])
+        );
+        assert_eq!(
+            parse_binding("Cmd+ArrowUp"),
+            Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("Up")])
+        );
         assert_eq!(parse_binding("Mouse4"), Some(vec![KeySpec::Key("Mouse4")]));
-        assert_eq!(parse_binding("Cmd++"), Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("=")]));
+        assert_eq!(
+            parse_binding("Cmd++"),
+            Some(vec![KeySpec::Any(Family::Cmd), KeySpec::Key("=")])
+        );
         assert_eq!(parse_binding("F13"), Some(vec![KeySpec::Key("F13")]));
         assert_eq!(parse_binding(""), None);
         assert_eq!(parse_binding("Fn+"), None);
@@ -1502,14 +1891,32 @@ mod tests {
     fn flags_changed_interpretation() {
         assert_eq!(modifier_transition(63, FLAG_FN), Some(("Fn", true)));
         assert_eq!(modifier_transition(63, 0), Some(("Fn", false)));
-        assert_eq!(modifier_transition(56, FLAG_SHIFT | DEV_LSHIFT), Some(("LeftShift", true)));
+        assert_eq!(
+            modifier_transition(56, FLAG_SHIFT | DEV_LSHIFT),
+            Some(("LeftShift", true))
+        );
         assert_eq!(modifier_transition(56, 0), Some(("LeftShift", false)));
         // right shift still held after left shift was released
-        assert_eq!(modifier_transition(56, FLAG_SHIFT | DEV_RSHIFT), Some(("LeftShift", false)));
-        assert_eq!(modifier_transition(60, FLAG_SHIFT | DEV_RSHIFT), Some(("RightShift", true)));
-        assert_eq!(modifier_transition(61, FLAG_OPTION | DEV_ROPT), Some(("RightOption", true)));
-        assert_eq!(modifier_transition(62, FLAG_CTRL | DEV_RCTRL), Some(("RightCtrl", true)));
-        assert_eq!(modifier_transition(54, FLAG_CMD | DEV_RCMD | FLAG_FN), Some(("RightCmd", true)));
+        assert_eq!(
+            modifier_transition(56, FLAG_SHIFT | DEV_RSHIFT),
+            Some(("LeftShift", false))
+        );
+        assert_eq!(
+            modifier_transition(60, FLAG_SHIFT | DEV_RSHIFT),
+            Some(("RightShift", true))
+        );
+        assert_eq!(
+            modifier_transition(61, FLAG_OPTION | DEV_ROPT),
+            Some(("RightOption", true))
+        );
+        assert_eq!(
+            modifier_transition(62, FLAG_CTRL | DEV_RCTRL),
+            Some(("RightCtrl", true))
+        );
+        assert_eq!(
+            modifier_transition(54, FLAG_CMD | DEV_RCMD | FLAG_FN),
+            Some(("RightCmd", true))
+        );
         // synthetic event without device bits
         assert_eq!(modifier_transition(58, FLAG_OPTION), Some(("LeftOption", true)));
         // caps lock is not tracked

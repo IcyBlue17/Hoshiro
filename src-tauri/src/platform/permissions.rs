@@ -83,8 +83,12 @@ pub fn request(kind: PermissionKind) -> Permissions {
 pub fn settings_url(kind: PermissionKind) -> &'static str {
     match kind {
         PermissionKind::Microphone => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-        PermissionKind::Accessibility => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-        PermissionKind::InputMonitoring => "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+        PermissionKind::Accessibility => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        }
+        PermissionKind::InputMonitoring => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+        }
     }
 }
 
@@ -118,7 +122,11 @@ const KEYBOARD_SETTINGS_URL: &str = "ms-settings:typing";
 pub fn open_settings(kind: PermissionKind) {
     #[cfg(target_os = "linux")]
     if kind == PermissionKind::Microphone {
-        linux_open_panel(&[("gnome-control-center", &["sound"]), ("systemsettings", &["kcm_pulseaudio"]), ("pavucontrol", &[])]);
+        linux_open_panel(&[
+            ("gnome-control-center", &["sound"]),
+            ("systemsettings", &["kcm_pulseaudio"]),
+            ("pavucontrol", &[]),
+        ]);
         return;
     }
     open_url(settings_url(kind));
@@ -128,7 +136,10 @@ pub fn open_settings(kind: PermissionKind) {
 pub fn open_keyboard_settings() {
     #[cfg(target_os = "linux")]
     {
-        linux_open_panel(&[("gnome-control-center", &["keyboard"]), ("systemsettings", &["kcm_keys"])]);
+        linux_open_panel(&[
+            ("gnome-control-center", &["keyboard"]),
+            ("systemsettings", &["kcm_keys"]),
+        ]);
     }
     #[cfg(not(target_os = "linux"))]
     open_url(KEYBOARD_SETTINGS_URL);
@@ -215,7 +226,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_settings_urls() {
-        assert_eq!(settings_url(PermissionKind::Microphone), "ms-settings:privacy-microphone");
+        assert_eq!(
+            settings_url(PermissionKind::Microphone),
+            "ms-settings:privacy-microphone"
+        );
         let p = check();
         assert_eq!(p.accessibility, PermissionState::Granted);
         assert_eq!(p.input_monitoring, PermissionState::Granted);

@@ -38,13 +38,19 @@ pub fn decode_wav_mono_f32(bytes: &[u8]) -> anyhow::Result<(Vec<f32>, u32)> {
         hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
         hound::SampleFormat::Int => {
             let scale = 1.0 / (1u64 << (spec.bits_per_sample.clamp(1, 32) - 1)) as f32;
-            reader.samples::<i32>().map(|s| s.map(|v| v as f32 * scale)).collect::<Result<_, _>>()?
+            reader
+                .samples::<i32>()
+                .map(|s| s.map(|v| v as f32 * scale))
+                .collect::<Result<_, _>>()?
         }
     };
     let mono = if channels == 1 {
         interleaved
     } else {
-        interleaved.chunks(channels).map(|f| f.iter().sum::<f32>() / channels as f32).collect()
+        interleaved
+            .chunks(channels)
+            .map(|f| f.iter().sum::<f32>() / channels as f32)
+            .collect()
     };
     Ok((mono, spec.sample_rate))
 }
@@ -62,7 +68,9 @@ mod tests {
 
     #[test]
     fn round_trip_16k() {
-        let samples: Vec<i16> = (0..16_000).map(|n| ((n as f32 * 0.05).sin() * 12_000.0) as i16).collect();
+        let samples: Vec<i16> = (0..16_000)
+            .map(|n| ((n as f32 * 0.05).sin() * 12_000.0) as i16)
+            .collect();
         let bytes = encode_wav(&samples, 16_000);
         assert_eq!(&bytes[..4], b"RIFF");
         let back = decode_wav_16k_mono(&bytes).unwrap();
@@ -71,7 +79,12 @@ mod tests {
 
     #[test]
     fn decode_stereo_48k_to_16k_mono() {
-        let spec = hound::WavSpec { channels: 2, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
         let mut cur = Cursor::new(Vec::new());
         {
             let mut w = hound::WavWriter::new(&mut cur, spec).unwrap();

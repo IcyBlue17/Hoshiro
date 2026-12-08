@@ -103,22 +103,73 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// WM_CLASS (lowercased) of terminal emulators.
 const TERMINALS: &[&str] = &[
-    "gnome-terminal-server", "gnome-terminal", "org.gnome.console", "kgx", "org.gnome.ptyxis", "ptyxis", "konsole",
-    "org.kde.konsole", "yakuake", "xfce4-terminal", "mate-terminal", "lxterminal", "qterminal", "tilix",
-    "terminator", "guake", "terminology", "deepin-terminal", "alacritty", "kitty", "wezterm", "org.wezfurlong.wezterm",
-    "wezterm-gui", "foot", "footclient", "ghostty", "com.mitchellh.ghostty", "tabby", "hyper", "warp",
-    "dev.warp.warp", "rio", "contour", "blackbox", "com.raggesilver.blackbox", "cool-retro-term", "termite",
-    "xterm", "uxterm", "urxvt", "rxvt", "st", "st-256color", "sakura", "lxterm", "eterm",
+    "gnome-terminal-server",
+    "gnome-terminal",
+    "org.gnome.console",
+    "kgx",
+    "org.gnome.ptyxis",
+    "ptyxis",
+    "konsole",
+    "org.kde.konsole",
+    "yakuake",
+    "xfce4-terminal",
+    "mate-terminal",
+    "lxterminal",
+    "qterminal",
+    "tilix",
+    "terminator",
+    "guake",
+    "terminology",
+    "deepin-terminal",
+    "alacritty",
+    "kitty",
+    "wezterm",
+    "org.wezfurlong.wezterm",
+    "wezterm-gui",
+    "foot",
+    "footclient",
+    "ghostty",
+    "com.mitchellh.ghostty",
+    "tabby",
+    "hyper",
+    "warp",
+    "dev.warp.warp",
+    "rio",
+    "contour",
+    "blackbox",
+    "com.raggesilver.blackbox",
+    "cool-retro-term",
+    "termite",
+    "xterm",
+    "uxterm",
+    "urxvt",
+    "rxvt",
+    "st",
+    "st-256color",
+    "sakura",
+    "lxterm",
+    "eterm",
 ];
 /// Paste with Shift+Insert and read the selection from PRIMARY (no clipboard shortcuts by default).
-const XTERM_FAMILY: &[&str] = &["xterm", "uxterm", "lxterm", "urxvt", "rxvt", "st", "st-256color", "eterm"];
+const XTERM_FAMILY: &[&str] = &[
+    "xterm",
+    "uxterm",
+    "lxterm",
+    "urxvt",
+    "rxvt",
+    "st",
+    "st-256color",
+    "eterm",
+];
 
 struct Target {
     class: Option<String>,
 }
 
 fn target() -> Target {
-    Target { class: linux::active_window().and_then(|w| w.class).map(|c| c.to_lowercase()) }
+    Target {
+        class: linux::active_window().and_then(|w| w.class).map(|c| c.to_lowercase()),
+    }
 }
 
 impl Target {
@@ -165,7 +216,11 @@ pub fn insert_text(text: &str) -> anyhow::Result<()> {
             let _ = with_clipboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text.to_string()));
         }
         generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-        *pending = Some(Pending { snapshot: snap, generation, written: text.to_string() });
+        *pending = Some(Pending {
+            snapshot: snap,
+            generation,
+            written: text.to_string(),
+        });
     }
 
     if let Err(e) = press_paste(&t) {
@@ -258,8 +313,14 @@ mod tests {
         for t in XTERM_FAMILY {
             assert!(TERMINALS.contains(t), "{t}");
         }
-        assert!(Target { class: Some("gnome-terminal-server".into()) }.is_terminal());
-        assert!(!Target { class: Some("firefox".into()) }.is_terminal());
+        assert!(Target {
+            class: Some("gnome-terminal-server".into())
+        }
+        .is_terminal());
+        assert!(!Target {
+            class: Some("firefox".into())
+        }
+        .is_terminal());
         assert!(!Target { class: None }.xterm_family());
     }
 

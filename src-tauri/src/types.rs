@@ -119,7 +119,13 @@ pub struct AsrConfig {
 
 impl Default for AsrConfig {
     fn default() -> Self {
-        Self { provider: "mimo".into(), mimo: MimoAsrConfig::default(), cloudflare: CloudflareAsrConfig::default(), azure: AzureAsrConfig::default(), google: GoogleAsrConfig::default() }
+        Self {
+            provider: "mimo".into(),
+            mimo: MimoAsrConfig::default(),
+            cloudflare: CloudflareAsrConfig::default(),
+            azure: AzureAsrConfig::default(),
+            google: GoogleAsrConfig::default(),
+        }
     }
 }
 
@@ -173,7 +179,12 @@ pub struct PersonalizationLlm {
 
 impl Default for PersonalizationLlm {
     fn default() -> Self {
-        Self { follow_rewrite: true, provider: LlmProvider::Gemini, model: String::new(), reasoning_effort: "medium".into() }
+        Self {
+            follow_rewrite: true,
+            provider: LlmProvider::Gemini,
+            model: String::new(),
+            reasoning_effort: "medium".into(),
+        }
     }
 }
 
@@ -182,8 +193,16 @@ impl Default for LlmConfig {
         Self {
             enabled: true,
             provider: LlmProvider::Gemini,
-            gemini: LlmEndpointConfig { api_key: String::new(), base_url: String::new(), model: "gemini-flash-latest".into() },
-            anthropic: LlmEndpointConfig { api_key: String::new(), base_url: String::new(), model: "claude-haiku-5-5".into() },
+            gemini: LlmEndpointConfig {
+                api_key: String::new(),
+                base_url: String::new(),
+                model: "gemini-flash-latest".into(),
+            },
+            anthropic: LlmEndpointConfig {
+                api_key: String::new(),
+                base_url: String::new(),
+                model: "claude-haiku-5-5".into(),
+            },
             openai: LlmEndpointConfig {
                 api_key: String::new(),
                 base_url: "https://api.openai.com/v1".into(),
@@ -202,15 +221,35 @@ pub const CLOUDFLARE_API_BASE: &str = "https://api.cloudflare.com/client/v4";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub struct CloudflareLlmConfig { pub account_id: String, pub api_key: String, pub model: String }
+pub struct CloudflareLlmConfig {
+    pub account_id: String,
+    pub api_key: String,
+    pub model: String,
+}
 impl Default for CloudflareLlmConfig {
-    fn default() -> Self { Self { account_id: String::new(), api_key: String::new(), model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into() } }
+    fn default() -> Self {
+        Self {
+            account_id: String::new(),
+            api_key: String::new(),
+            model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into(),
+        }
+    }
 }
 impl CloudflareLlmConfig {
     /// Empty account id / token borrow the speech-recognition ones.
     pub fn resolved(&self, asr: &CloudflareAsrConfig) -> Self {
-        let pick = |own: &str, shared: &str| if own.trim().is_empty() { shared.trim().to_string() } else { own.trim().to_string() };
-        Self { account_id: pick(&self.account_id, &asr.account_id), api_key: pick(&self.api_key, &asr.api_key), model: self.model.clone() }
+        let pick = |own: &str, shared: &str| {
+            if own.trim().is_empty() {
+                shared.trim().to_string()
+            } else {
+                own.trim().to_string()
+            }
+        };
+        Self {
+            account_id: pick(&self.account_id, &asr.account_id),
+            api_key: pick(&self.api_key, &asr.api_key),
+            model: self.model.clone(),
+        }
     }
     /// OpenAI-compatible endpoint for this account; `base_url` is empty when the account id is missing or malformed.
     pub fn endpoint(&self, api_base: &str) -> LlmEndpointConfig {
@@ -218,14 +257,20 @@ impl CloudflareLlmConfig {
         let valid = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric());
         LlmEndpointConfig {
             api_key: self.api_key.clone(),
-            base_url: if valid { format!("{}/accounts/{id}/ai/v1", api_base.trim_end_matches('/')) } else { String::new() },
+            base_url: if valid {
+                format!("{}/accounts/{id}/ai/v1", api_base.trim_end_matches('/'))
+            } else {
+                String::new()
+            },
             model: self.model.clone(),
         }
     }
 }
 
 impl LlmConfig {
-    pub fn active_endpoint(&self) -> LlmEndpointConfig { self.endpoint_for(self.provider) }
+    pub fn active_endpoint(&self) -> LlmEndpointConfig {
+        self.endpoint_for(self.provider)
+    }
     pub fn endpoint_for(&self, provider: LlmProvider) -> LlmEndpointConfig {
         match provider {
             LlmProvider::Gemini => self.gemini.clone(),
@@ -685,24 +730,53 @@ pub struct UsageStats {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub struct CloudflareAsrConfig { pub account_id: String, pub api_key: String, pub model: String }
+pub struct CloudflareAsrConfig {
+    pub account_id: String,
+    pub api_key: String,
+    pub model: String,
+}
 impl Default for CloudflareAsrConfig {
-    fn default() -> Self { Self { account_id: String::new(), api_key: String::new(), model: "@cf/openai/whisper-large-v3-turbo".into() } }
+    fn default() -> Self {
+        Self {
+            account_id: String::new(),
+            api_key: String::new(),
+            model: "@cf/openai/whisper-large-v3-turbo".into(),
+        }
+    }
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub struct AzureAsrConfig { pub api_key: String, pub region: String }
+pub struct AzureAsrConfig {
+    pub api_key: String,
+    pub region: String,
+}
 impl Default for AzureAsrConfig {
-    fn default() -> Self { Self { api_key: String::new(), region: "eastasia".into() } }
+    fn default() -> Self {
+        Self {
+            api_key: String::new(),
+            region: "eastasia".into(),
+        }
+    }
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GoogleAsrConfig {
-    pub api_key: String, pub service_account_json: String, pub project_id: String,
-    pub location: String, pub model: String,
+    pub api_key: String,
+    pub service_account_json: String,
+    pub project_id: String,
+    pub location: String,
+    pub model: String,
 }
 impl Default for GoogleAsrConfig {
-    fn default() -> Self { Self { api_key: String::new(), service_account_json: String::new(), project_id: String::new(), location: "us".into(), model: "chirp_3".into() } }
+    fn default() -> Self {
+        Self {
+            api_key: String::new(),
+            service_account_json: String::new(),
+            project_id: String::new(),
+            location: "us".into(),
+            model: "chirp_3".into(),
+        }
+    }
 }
 impl GoogleAsrConfig {
     /// Project to bill: the explicit setting, else the `project_id` inside the service-account JSON.
@@ -712,7 +786,10 @@ impl GoogleAsrConfig {
             return Some(explicit.to_string());
         }
         let json: serde_json::Value = serde_json::from_str(&self.service_account_json).ok()?;
-        json.get("project_id")?.as_str().map(str::to_string).filter(|p| !p.is_empty())
+        json.get("project_id")?
+            .as_str()
+            .map(str::to_string)
+            .filter(|p| !p.is_empty())
     }
 }
 impl AsrConfig {
@@ -726,5 +803,7 @@ impl AsrConfig {
             _ => false,
         }
     }
-    pub fn streaming(&self) -> bool { matches!(self.provider.as_str(), "azure" | "google") }
+    pub fn streaming(&self) -> bool {
+        matches!(self.provider.as_str(), "azure" | "google")
+    }
 }

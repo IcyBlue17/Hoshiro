@@ -46,7 +46,11 @@ pub(crate) fn targets(settings: &Settings) -> Vec<String> {
             LlmProvider::Openai => "https://api.openai.com/v1",
             LlmProvider::Cloudflare => "https://api.cloudflare.com",
         };
-        let base = if ep.base_url.trim().is_empty() { default } else { ep.base_url.as_str() };
+        let base = if ep.base_url.trim().is_empty() {
+            default
+        } else {
+            ep.base_url.as_str()
+        };
         out.extend(origin(base));
     }
     out.dedup();
@@ -67,7 +71,12 @@ pub fn warm_up(settings: &Settings) {
         tauri::async_runtime::spawn(async move {
             let t = Instant::now();
             let r = client().head(&url).timeout(Duration::from_secs(3)).send().await;
-            log::debug!("warm {url}: {} in {} ms", r.map(|r| r.status().as_u16().to_string()).unwrap_or_else(|e| e.to_string()), t.elapsed().as_millis());
+            log::debug!(
+                "warm {url}: {} in {} ms",
+                r.map(|r| r.status().as_u16().to_string())
+                    .unwrap_or_else(|e| e.to_string()),
+                t.elapsed().as_millis()
+            );
         });
     }
 }
@@ -89,7 +98,10 @@ mod tests {
 
     #[test]
     fn origins_and_targets() {
-        assert_eq!(origin("https://api.xiaomimimo.com/v1/").unwrap(), "https://api.xiaomimimo.com");
+        assert_eq!(
+            origin("https://api.xiaomimimo.com/v1/").unwrap(),
+            "https://api.xiaomimimo.com"
+        );
         assert_eq!(origin("http://127.0.0.1:8080/v1").unwrap(), "http://127.0.0.1:8080");
         let mut s = Settings::default();
         let t = targets(&s);

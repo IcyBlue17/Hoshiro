@@ -56,8 +56,8 @@ pub fn spawn_asr(
         let wav_bytes = tauri::async_runtime::spawn_blocking(move || {
             wav::encode_wav(&crate::audio::condition::prepare_for_asr(&samples), TARGET_SAMPLE_RATE)
         })
-            .await
-            .map_err(|e| anyhow::anyhow!("音频编码失败：{e}"))?;
+        .await
+        .map_err(|e| anyhow::anyhow!("音频编码失败：{e}"))?;
         let t = Instant::now();
         use crate::providers::asr::BatchRecognizer;
         let r = cfg.recognize(wav_bytes, language, &words).await;
@@ -127,11 +127,22 @@ pub fn split_samples(samples: &[i16]) -> Vec<Vec<i16>> {
     out
 }
 
-async fn transcribe_samples(app: &AppHandle, settings: &Settings, samples: &[i16], tag: &str) -> anyhow::Result<String> {
+async fn transcribe_samples(
+    app: &AppHandle,
+    settings: &Settings,
+    samples: &[i16],
+    tag: &str,
+) -> anyhow::Result<String> {
     let language = config::asr_language(settings);
     let words = app.state::<AppState>().db.words_for_prompt(100)?;
     if settings.asr.streaming() {
-        return providers::streaming::transcribe_samples(settings.asr.clone(), settings.selected_languages.clone(), words, samples.to_vec()).await;
+        return providers::streaming::transcribe_samples(
+            settings.asr.clone(),
+            settings.selected_languages.clone(),
+            words,
+            samples.to_vec(),
+        )
+        .await;
     }
     let handles: Vec<_> = split_samples(samples)
         .into_iter()
@@ -200,7 +211,11 @@ pub async fn deliver_text(start_ctx: &AppContext, text: &str, replace: bool) -> 
         if blocked {
             return Delivered::NotEditable;
         }
-        let r = if replace { insert::replace_selection(&text) } else { insert::insert_text(&text) };
+        let r = if replace {
+            insert::replace_selection(&text)
+        } else {
+            insert::insert_text(&text)
+        };
         match r {
             Ok(()) => Delivered::Inserted,
             Err(e) => Delivered::Failed(err_text(&e)),
@@ -216,7 +231,9 @@ pub async fn deliver_text(start_ctx: &AppContext, text: &str, replace: bool) -> 
 struct TranscriptTasks(Vec<(usize, JoinHandle<anyhow::Result<String>>)>);
 impl Drop for TranscriptTasks {
     fn drop(&mut self) {
-        for (_, task) in &self.0 { task.abort(); }
+        for (_, task) in &self.0 {
+            task.abort();
+        }
     }
 }
 
@@ -283,7 +300,11 @@ async fn rewrite_stage(
             return Err("问任何问题需要先在设置中启用并配置改写模型".into());
         }
         let warning = (mode == Mode::Translation).then(|| "未配置改写模型，无法翻译".to_string());
-        return Ok(Stage { text: raw.to_string(), delivery: Delivery::Insert, warning });
+        return Ok(Stage {
+            text: raw.to_string(),
+            delivery: Delivery::Insert,
+            warning,
+        });
     }
 
     let db = app.state::<AppState>().db.clone();
@@ -298,12 +319,22 @@ async fn rewrite_stage(
         selected_text: if mode == Mode::Ask { selected } else { None },
         context: ctx.clone(),
         dictionary,
-        languages: if settings.auto_select_languages { vec![] } else { settings.selected_languages.clone() },
-        translation_target: (mode == Mode::Translation).then(|| settings.translation_targets.first().cloned()).flatten(),
+        languages: if settings.auto_select_languages {
+            vec![]
+        } else {
+            settings.selected_languages.clone()
+        },
+        translation_target: (mode == Mode::Translation)
+            .then(|| settings.translation_targets.first().cloned())
+            .flatten(),
         custom_instructions: settings.style.custom_instructions.clone(),
         smart_formatting: settings.style.smart_formatting,
         long_lists: settings.style.long_form_style == "list",
-        profile: if settings.style.ai_personalization { app.state::<AppState>().db.profile().ok() } else { None },
+        profile: if settings.style.ai_personalization {
+            app.state::<AppState>().db.profile().ok()
+        } else {
+            None
+        },
         duration_secs,
     };
     let limit = Duration::from_secs(settings.llm.timeout_secs as u64 + (duration_secs / 60.0 * 6.0).ceil() as u64 + 8);
@@ -328,14 +359,22 @@ async fn rewrite_stage(
                     warning: Some("改写模型返回了空内容".into()),
                 });
             }
-            Ok(Stage { text, delivery, warning: None })
+            Ok(Stage {
+                text,
+                delivery,
+                warning: None,
+            })
         }
         Err(e) => {
             let msg = err_text(&e);
             if mode == Mode::Ask {
                 Err(msg)
             } else {
-                Ok(Stage { text: raw.to_string(), delivery: Delivery::Insert, warning: Some(msg) })
+                Ok(Stage {
+                    text: raw.to_string(),
+                    delivery: Delivery::Insert,
+                    warning: Some(msg),
+                })
             }
         }
     }
@@ -380,7 +419,14 @@ async fn fail(app: &AppHandle, mut row: HistoryRow, msg: String, deliver: bool, 
 }
 
 pub async fn run(app: AppHandle, input: ProcessInput) -> Report {
-    let ProcessInput { mut row, ctx, settings, transcripts, deliver, store } = input;
+    let ProcessInput {
+        mut row,
+        ctx,
+        settings,
+        transcripts,
+        deliver,
+        store,
+    } = input;
     let tag = short_id(&row.id).to_string();
     let mode = row.mode;
     let t0 = Instant::now();
@@ -420,7 +466,17 @@ pub async fn run(app: AppHandle, input: ProcessInput) -> Report {
 
     // 2. rewrite
     let t1 = Instant::now();
-    let stage = match rewrite_stage(&app, &settings, mode, &raw, &ctx, row.selected_text.clone(), row.duration_secs).await {
+    let stage = match rewrite_stage(
+        &app,
+        &settings,
+        mode,
+        &raw,
+        &ctx,
+        row.selected_text.clone(),
+        row.duration_secs,
+    )
+    .await
+    {
         Ok(s) => s,
         Err(msg) => return fail(&app, row, msg, deliver, store).await,
     };
@@ -428,7 +484,9 @@ pub async fn run(app: AppHandle, input: ProcessInput) -> Report {
     if let Some(w) = &stage.warning {
         log::warn!("[{tag}] rewrite fallback to raw text: {w}");
         if deliver {
-            notify::alert("rewrite_failed", "改写失败，已插入原始转录", "warning").desc(w.clone()).show(&app);
+            notify::alert("rewrite_failed", "改写失败，已插入原始转录", "warning")
+                .desc(w.clone())
+                .show(&app);
         }
     }
 
@@ -462,7 +520,11 @@ pub async fn run(app: AppHandle, input: ProcessInput) -> Report {
                 }
             }
             Delivery::Answer => {
-                let answer = AskAnswer { id: row.id.clone(), question: raw.clone(), answer: stage.text.clone() };
+                let answer = AskAnswer {
+                    id: row.id.clone(),
+                    question: raw.clone(),
+                    answer: stage.text.clone(),
+                };
                 if let Err(e) = app.emit_to("bar", events::BAR_ANSWER, &answer) {
                     log::warn!("cannot emit answer: {e}");
                 }
@@ -498,13 +560,28 @@ pub async fn run(app: AppHandle, input: ProcessInput) -> Report {
     );
 
     // 5. auto-dictionary
-    if inserted && mode == Mode::Dictation && (settings.style.auto_add_dictionary || settings.style.ai_personalization) {
-        spawn_auto_dictionary(&app, stage.text.clone(), row.id.clone(), row.app_name.clone(), ctx.pid, store);
+    if inserted && mode == Mode::Dictation && (settings.style.auto_add_dictionary || settings.style.ai_personalization)
+    {
+        spawn_auto_dictionary(
+            &app,
+            stage.text.clone(),
+            row.id.clone(),
+            row.app_name.clone(),
+            ctx.pid,
+            store,
+        );
     }
     Report { row }
 }
 
-fn spawn_auto_dictionary(app: &AppHandle, inserted: String, id: String, app_name: Option<String>, pid: Option<i32>, store: bool) {
+fn spawn_auto_dictionary(
+    app: &AppHandle,
+    inserted: String,
+    id: String,
+    app_name: Option<String>,
+    pid: Option<i32>,
+    store: bool,
+) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut latest = None;
@@ -512,19 +589,31 @@ fn spawn_auto_dictionary(app: &AppHandle, inserted: String, id: String, app_name
             tokio::time::sleep(Duration::from_secs(wait)).await;
             let field = tauri::async_runtime::spawn_blocking(move || {
                 let current = context::capture(false, false);
-                if pid.is_some() && current.pid != pid { return None; }
+                if pid.is_some() && current.pid != pid {
+                    return None;
+                }
                 context::focused_text_value()
-            }).await.ok().flatten();
+            })
+            .await
+            .ok()
+            .flatten();
             let Some(field) = field else { continue };
-            let Some(region) = autodict::edited_region(&inserted, &field) else { continue };
+            let Some(region) = autodict::edited_region(&inserted, &field) else {
+                continue;
+            };
             latest = Some(region.clone());
             let state = app.state::<AppState>();
             if state.settings.read().style.auto_add_dictionary {
                 if let Some(word) = autodict::detect_correction(&inserted, &region) {
-                    if state.db.add_words(std::slice::from_ref(&word), "auto").is_ok_and(|v| !v.is_empty()) {
+                    if state
+                        .db
+                        .add_words(std::slice::from_ref(&word), "auto")
+                        .is_ok_and(|v| !v.is_empty())
+                    {
                         emit_history_changed(&app);
                         notify::alert("dictionary_added", format!("“{word}” 已添加到您的词典"), "success")
-                            .duration(Some(3500)).show(&app);
+                            .duration(Some(3500))
+                            .show(&app);
                     }
                 }
             }

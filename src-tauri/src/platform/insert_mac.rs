@@ -107,7 +107,11 @@ pub fn insert_text(text: &str) -> anyhow::Result<()> {
         }
         expected = pb.changeCount();
         generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-        *pending = Some(Pending { snapshot, generation, expected_change_count: expected });
+        *pending = Some(Pending {
+            snapshot,
+            generation,
+            expected_change_count: expected,
+        });
     }
 
     let v = keycode_for_char('v');
@@ -231,7 +235,18 @@ fn lookup_keycode(ch: char) -> Option<u16> {
                 let mut len: usize = 0;
                 let mut buf = [0u16; 4];
                 // kUCKeyActionDown = 0, kUCKeyTranslateNoDeadKeysBit = 1
-                let status = UCKeyTranslate(layout, code, 0, 0, kbd, 1, &mut dead, buf.len(), &mut len, buf.as_mut_ptr());
+                let status = UCKeyTranslate(
+                    layout,
+                    code,
+                    0,
+                    0,
+                    kbd,
+                    1,
+                    &mut dead,
+                    buf.len(),
+                    &mut len,
+                    buf.as_mut_ptr(),
+                );
                 if status != 0 || len == 0 {
                     return None;
                 }

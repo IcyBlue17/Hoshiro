@@ -124,7 +124,10 @@ fn emit(app: &AppHandle) {
 /// The shared gate also serializes manual edits/reset with a running analysis.
 pub async fn run(app: &AppHandle, manual: bool) -> anyhow::Result<PersonalProfile> {
     let state = app.state::<AppState>();
-    let _gate = state.profile_gate.try_lock().map_err(|_| anyhow::anyhow!("个性化分析正在进行"))?;
+    let _gate = state
+        .profile_gate
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("个性化分析正在进行"))?;
     let settings = state.settings();
     if !settings.style.ai_personalization {
         bail!("请先开启 AI 个性化学习");
@@ -158,8 +161,7 @@ pub async fn run(app: &AppHandle, manual: bool) -> anyhow::Result<PersonalProfil
             bail!("可用于分析的完整记录不足 3 条");
         }
         let ids: Vec<_> = samples.iter().map(|(id, _)| id.clone()).collect();
-        let raw =
-            llm::complete(job_provider, &job_ep, SYSTEM, &user, true, 120, job_effort).await?;
+        let raw = llm::complete(job_provider, &job_ep, SYSTEM, &user, true, 120, job_effort).await?;
         let learned: Learned =
             serde_json::from_str(&llm::clean_output(&raw)).context("个性化模型没有返回约定的 JSON")?;
         p.verbal_tics = learned.verbal_tics;
@@ -214,7 +216,10 @@ mod tests {
     #[test]
     fn schedule_thresholds_and_jitter_survive_restarts() {
         let now = Utc::now();
-        let mut p = PersonalProfile { pending_sessions: 9, ..Default::default() };
+        let mut p = PersonalProfile {
+            pending_sessions: 9,
+            ..Default::default()
+        };
         assert!(!eligible(&p, false, now));
         assert!(eligible(&p, true, now));
         p.pending_sessions = 10;
@@ -236,7 +241,10 @@ mod tests {
 
     #[test]
     fn resolves_personalization_model() {
-        let mut cfg = LlmConfig { provider: LlmProvider::Anthropic, ..Default::default() };
+        let mut cfg = LlmConfig {
+            provider: LlmProvider::Anthropic,
+            ..Default::default()
+        };
         cfg.anthropic.api_key = "ak".into();
         cfg.gemini.api_key = "gk".into();
         cfg.personalization.reasoning_effort = "high".into();
@@ -244,10 +252,16 @@ mod tests {
         cfg.personalization.model = "gemini-3-pro".into();
         // Follows rewrite: ignores the custom provider/model.
         let (p, ep, e) = resolve_llm(&cfg).unwrap();
-        assert_eq!((p, ep.api_key.as_str(), ep.model.as_str(), e), (LlmProvider::Anthropic, "ak", "claude-haiku-5-5", llm::Effort::High));
+        assert_eq!(
+            (p, ep.api_key.as_str(), ep.model.as_str(), e),
+            (LlmProvider::Anthropic, "ak", "claude-haiku-5-5", llm::Effort::High)
+        );
         cfg.personalization.follow_rewrite = false;
         let (p, ep, _) = resolve_llm(&cfg).unwrap();
-        assert_eq!((p, ep.api_key.as_str(), ep.model.as_str()), (LlmProvider::Gemini, "gk", "gemini-3-pro"));
+        assert_eq!(
+            (p, ep.api_key.as_str(), ep.model.as_str()),
+            (LlmProvider::Gemini, "gk", "gemini-3-pro")
+        );
         cfg.personalization.model = "  ".into();
         assert_eq!(resolve_llm(&cfg).unwrap().1.model, "gemini-flash-latest");
         cfg.personalization.provider = LlmProvider::Openai;

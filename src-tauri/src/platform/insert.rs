@@ -24,10 +24,10 @@ pub fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
     imp::copy_to_clipboard(text)
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) use imp::{keycode_for_char, restore_snapshot, snapshot_pasteboard};
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) use imp::copy_selection_via_ctrl_c;
+#[cfg(target_os = "macos")]
+pub(crate) use imp::{keycode_for_char, restore_snapshot, snapshot_pasteboard};
 
 #[cfg_attr(target_os = "macos", path = "insert_mac.rs")]
 #[cfg_attr(windows, path = "insert_win.rs")]

@@ -141,19 +141,31 @@ impl RecorderSink for Sink {
     }
 
     fn on_error(&self, message: &str) {
-        let _ = self.tx.send(Cmd::RecorderError { session_id: self.session_id.clone(), message: message.to_string() });
+        let _ = self.tx.send(Cmd::RecorderError {
+            session_id: self.session_id.clone(),
+            message: message.to_string(),
+        });
     }
 
     fn on_pcm(&self, samples: &[i16]) {
-        if let Some(tx) = self.stream.lock().as_ref() { let _ = tx.send(samples.to_vec()); }
+        if let Some(tx) = self.stream.lock().as_ref() {
+            let _ = tx.send(samples.to_vec());
+        }
     }
 
     fn on_chunk(&self, chunk: AudioChunk) {
-        if self.asr.streaming() { return; }
+        if self.asr.streaming() {
+            return;
+        }
         if chunk.samples.len() < MIN_CHUNK_SAMPLES {
             return;
         }
-        log::debug!("[{}] chunk {} ready ({:.1}s)", self.tag, chunk.index, chunk.samples.len() as f64 / 16_000.0);
+        log::debug!(
+            "[{}] chunk {} ready ({:.1}s)",
+            self.tag,
+            chunk.index,
+            chunk.samples.len() as f64 / 16_000.0
+        );
         let h = pipeline::spawn_asr(
             self.asr.clone(),
             self.language,
@@ -179,10 +191,16 @@ impl WeakNetGuard {
         let (a, s) = (app.clone(), slot.clone());
         let timer = tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_secs(7)).await;
-            let id = alert("weak_network", "连接比平常慢…", "warning").duration(Some(60_000)).show(&a);
+            let id = alert("weak_network", "连接比平常慢…", "warning")
+                .duration(Some(60_000))
+                .show(&a);
             *s.lock() = Some(id);
         });
-        Self { app, timer, alert_id: slot }
+        Self {
+            app,
+            timer,
+            alert_id: slot,
+        }
     }
 }
 
@@ -262,7 +280,10 @@ impl Controller {
                 if self.session.as_ref().is_some_and(|s| s.id == session_id) {
                     log::error!("[{}] microphone failed mid-recording: {message}", short_id(&session_id));
                     pipeline::play(&self.app, Sound::Error);
-                    alert("mic_unavailable", "麦克风不可用", "error").desc(message).duration(Some(6000)).show(&self.app);
+                    alert("mic_unavailable", "麦克风不可用", "error")
+                        .desc(message)
+                        .duration(Some(6000))
+                        .show(&self.app);
                     self.finish().await;
                 }
             }
@@ -361,7 +382,11 @@ impl Controller {
         let t0 = Instant::now();
 
         // State first: the engine must see the new phase before any slow work.
-        self.set_phase(if locked { SessionPhase::RecordingLocked } else { SessionPhase::RecordingPtt });
+        self.set_phase(if locked {
+            SessionPhase::RecordingLocked
+        } else {
+            SessionPhase::RecordingPtt
+        });
         bar::show(&self.app);
         update_bar(&self.app, |b| {
             b.phase = BarPhase::Recording;
@@ -377,7 +402,11 @@ impl Controller {
             .unwrap_or_default();
         let stream = Arc::new(Mutex::new(None));
         if settings.asr.streaming() {
-            let (tx, task) = crate::providers::streaming::start(settings.asr.clone(), settings.selected_languages.clone(), words.clone());
+            let (tx, task) = crate::providers::streaming::start(
+                settings.asr.clone(),
+                settings.selected_languages.clone(),
+                words.clone(),
+            );
             *stream.lock() = Some(tx);
             chunks.lock().push((0, task));
         }
@@ -413,7 +442,10 @@ impl Controller {
                 self.set_phase(SessionPhase::Idle);
                 self.show_idle_bar();
                 pipeline::play(&self.app, Sound::Error);
-                alert("record_failed", "无法开始录音", "error").desc(msg).duration(Some(6000)).show(&self.app);
+                alert("record_failed", "无法开始录音", "error")
+                    .desc(msg)
+                    .duration(Some(6000))
+                    .show(&self.app);
                 return;
             }
         }
@@ -421,13 +453,22 @@ impl Controller {
         let want_sel = mode == Mode::Ask;
         let ctx_task = tauri::async_runtime::spawn_blocking(move || context::capture(want_sel, want_sel));
 
-        let mute = Arc::new(Mutex::new(MuteSlot { ended: false, guard: None }));
+        let mute = Arc::new(Mutex::new(MuteSlot {
+            ended: false,
+            guard: None,
+        }));
         if settings.mute_while_dictating {
             let slot = mute.clone();
-            let delay = if settings.interaction_sounds { Duration::from_millis(120) } else { Duration::ZERO };
+            let delay = if settings.interaction_sounds {
+                Duration::from_millis(120)
+            } else {
+                Duration::ZERO
+            };
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(delay).await;
-                let guard = tauri::async_runtime::spawn_blocking(|| Shared(media::mute_system_output())).await.ok();
+                let guard = tauri::async_runtime::spawn_blocking(|| Shared(media::mute_system_output()))
+                    .await
+                    .ok();
                 let Some(Shared(Some(g))) = guard else { return };
                 let mut s = slot.lock();
                 if s.ended {
@@ -446,13 +487,22 @@ impl Controller {
             iv.tick().await;
             loop {
                 iv.tick().await;
-                if tx.send(Cmd::Tick { session_id: sid.clone() }).is_err() {
+                if tx
+                    .send(Cmd::Tick {
+                        session_id: sid.clone(),
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
         });
 
-        log::info!("[{tag}] recording started mode={} locked={locked} (+{} ms)", mode.as_str(), t0.elapsed().as_millis());
+        log::info!(
+            "[{tag}] recording started mode={} locked={locked} (+{} ms)",
+            mode.as_str(),
+            t0.elapsed().as_millis()
+        );
         self.session = Some(Session {
             stream,
             asr: settings.asr.clone(),
@@ -472,7 +522,10 @@ impl Controller {
 
     fn refuse_start(&mut self, key: &str, build: impl FnOnce() -> notify::AlertBuilder) {
         log::info!("start refused: {key}");
-        if self.last_key_alert.is_some_and(|t| t.elapsed() < Duration::from_secs(4)) {
+        if self
+            .last_key_alert
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(4))
+        {
             self.set_phase(SessionPhase::Idle);
             return;
         }
@@ -521,7 +574,9 @@ impl Controller {
         update_bar(&self.app, |b| b.elapsed_secs = elapsed as f64);
         if elapsed >= WARN_SESSION_SECS && !s.warned_limit {
             s.warned_limit = true;
-            alert("time_limit", "录音将在 1 分钟内结束", "warning").duration(Some(8000)).show(&self.app);
+            alert("time_limit", "录音将在 1 分钟内结束", "warning")
+                .duration(Some(8000))
+                .show(&self.app);
         }
         if elapsed >= MAX_SESSION_SECS {
             log::info!("[{}] max duration reached, finishing", short_id(&s.id));
@@ -596,7 +651,10 @@ impl Controller {
                 self.set_phase(SessionPhase::Idle);
                 self.show_idle_bar();
                 pipeline::play(&self.app, Sound::Error);
-                alert("record_failed", "录音出现问题", "error").desc(msg).duration(Some(6000)).show(&self.app);
+                alert("record_failed", "录音出现问题", "error")
+                    .desc(msg)
+                    .duration(Some(6000))
+                    .show(&self.app);
                 return;
             }
         };
@@ -641,7 +699,14 @@ impl Controller {
             duration_secs: stop.duration_secs,
             created_at: sess.created_at.clone(),
         };
-        let mut row = make_row(&sess.id, sess.mode, &ctx, stop.duration_secs, &sess.created_at, "processing");
+        let mut row = make_row(
+            &sess.id,
+            sess.mode,
+            &ctx,
+            stop.duration_secs,
+            &sess.created_at,
+            "processing",
+        );
         let store = self.store_enabled();
         if store {
             row.audio_path = self.save_audio_and_row(&row, samples).await;
@@ -745,7 +810,14 @@ impl Controller {
             }
             let ctx = Self::resolve_ctx(sess.ctx_task).await;
             let samples = Arc::new(stop.all_samples);
-            let row = make_row(&sess.id, sess.mode, &ctx, stop.duration_secs, &sess.created_at, "dismissed");
+            let row = make_row(
+                &sess.id,
+                sess.mode,
+                &ctx,
+                stop.duration_secs,
+                &sess.created_at,
+                "dismissed",
+            );
             if self.store_enabled() {
                 let mut row = row;
                 row.audio_path = self.save_audio_and_row(&row, samples.clone()).await;
@@ -822,9 +894,7 @@ impl Controller {
                 crate::types::TriggerMode::Toggle => format!("按一下 [[{label}]] 开始说话，再按一下结束"),
                 _ => format!("按住 [[{label}]] 说话，双击 [[{label}]] 进入免提模式"),
             };
-            alert("hint", text, "info")
-                .duration(Some(3500))
-                .show(&self.app);
+            alert("hint", text, "info").duration(Some(3500)).show(&self.app);
         }
     }
 
@@ -837,10 +907,16 @@ impl Controller {
         let mut text = self.state().last_text.lock().clone();
         if text.is_none() {
             let db = self.state().db.clone();
-            text = tauri::async_runtime::spawn_blocking(move || db.last_completed_text()).await.ok().and_then(|r| r.ok()).flatten();
+            text = tauri::async_runtime::spawn_blocking(move || db.last_completed_text())
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .flatten();
         }
         let Some(text) = text else {
-            alert("no_last", "没有可粘贴的转录", "info").duration(Some(2500)).show(&self.app);
+            alert("no_last", "没有可粘贴的转录", "info")
+                .duration(Some(2500))
+                .show(&self.app);
             return;
         };
         match pipeline::deliver_text(&AppContext::default(), &text, false).await {
@@ -880,10 +956,14 @@ impl Controller {
                     let r = tauri::async_runtime::spawn_blocking(move || insert::copy_to_clipboard(&text)).await;
                     match r {
                         Ok(Ok(())) => {
-                            alert("copied", "已复制", "success").duration(Some(1500)).show(&self.app);
+                            alert("copied", "已复制", "success")
+                                .duration(Some(1500))
+                                .show(&self.app);
                         }
                         _ => {
-                            alert("copied", "复制失败", "error").duration(Some(3000)).show(&self.app);
+                            alert("copied", "复制失败", "error")
+                                .duration(Some(3000))
+                                .show(&self.app);
                         }
                     }
                 }
@@ -891,10 +971,13 @@ impl Controller {
             "open_settings" => notify::navigate(&self.app, "settings"),
             "open_history" => notify::navigate(&self.app, "history"),
             "open_mic_settings" => {
-                let _ = tauri::async_runtime::spawn_blocking(|| permissions::open_settings(PermissionKind::Microphone)).await;
+                let _ = tauri::async_runtime::spawn_blocking(|| permissions::open_settings(PermissionKind::Microphone))
+                    .await;
             }
             "quit_typeless" => {
-                let _ = tauri::async_runtime::spawn_blocking(|| permissions::terminate_app(importer::TYPELESS_BUNDLE_ID)).await;
+                let _ =
+                    tauri::async_runtime::spawn_blocking(|| permissions::terminate_app(importer::TYPELESS_BUNDLE_ID))
+                        .await;
             }
             "cancel_processing" => self.cancel().await,
             "dismiss" => {}
@@ -916,14 +999,21 @@ impl Controller {
             None => self.load_stored(id).await,
         };
         let Some(stored) = stored else {
-            alert("no_audio", "找不到录音文件，无法重试", "error").duration(Some(5000)).show(&self.app);
+            alert("no_audio", "找不到录音文件，无法重试", "error")
+                .duration(Some(5000))
+                .show(&self.app);
             return;
         };
         let tag = short_id(id).to_string();
         log::info!("[{tag}] reprocessing saved audio ({:.1}s)", stored.duration_secs);
 
-        let fresh = tauri::async_runtime::spawn_blocking(|| context::capture(false, false)).await.unwrap_or_default();
-        let ctx = AppContext { selected_text: stored.ctx.selected_text.clone(), ..fresh };
+        let fresh = tauri::async_runtime::spawn_blocking(|| context::capture(false, false))
+            .await
+            .unwrap_or_default();
+        let ctx = AppContext {
+            selected_text: stored.ctx.selected_text.clone(),
+            ..fresh
+        };
 
         let settings = self.state().settings();
         let store = self.store_enabled();
@@ -933,7 +1023,16 @@ impl Controller {
             .await
             .ok()
             .flatten()
-            .unwrap_or_else(|| make_row(&stored.id, stored.mode, &stored.ctx, stored.duration_secs, &stored.created_at, "processing"));
+            .unwrap_or_else(|| {
+                make_row(
+                    &stored.id,
+                    stored.mode,
+                    &stored.ctx,
+                    stored.duration_secs,
+                    &stored.created_at,
+                    "processing",
+                )
+            });
         row.status = "processing".into();
         row.error_message = None;
         if store {

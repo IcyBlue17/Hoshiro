@@ -54,37 +54,39 @@ fn owner_window() -> Option<HWND> {
     static OWNER: OnceLock<Option<usize>> = OnceLock::new();
     let raw = *OWNER.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Option<usize>>();
-        let spawned = std::thread::Builder::new().name("hoshiro-clipboard-owner".into()).spawn(move || unsafe {
-            let class = wide("STATIC");
-            let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                PCWSTR(class.as_ptr()),
-                PCWSTR::null(),
-                WINDOW_STYLE(0),
-                0,
-                0,
-                0,
-                0,
-                Some(HWND_MESSAGE),
-                None,
-                None,
-                None,
-            );
-            match hwnd {
-                Ok(h) => {
-                    let _ = tx.send(Some(h.0 as usize));
-                    let mut msg = MSG::default();
-                    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-                        let _ = TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
+        let spawned = std::thread::Builder::new()
+            .name("hoshiro-clipboard-owner".into())
+            .spawn(move || unsafe {
+                let class = wide("STATIC");
+                let hwnd = CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    PCWSTR(class.as_ptr()),
+                    PCWSTR::null(),
+                    WINDOW_STYLE(0),
+                    0,
+                    0,
+                    0,
+                    0,
+                    Some(HWND_MESSAGE),
+                    None,
+                    None,
+                    None,
+                );
+                match hwnd {
+                    Ok(h) => {
+                        let _ = tx.send(Some(h.0 as usize));
+                        let mut msg = MSG::default();
+                        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                            let _ = TranslateMessage(&msg);
+                            DispatchMessageW(&msg);
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("cannot create the clipboard owner window: {e}");
+                        let _ = tx.send(None);
                     }
                 }
-                Err(e) => {
-                    log::warn!("cannot create the clipboard owner window: {e}");
-                    let _ = tx.send(None);
-                }
-            }
-        });
+            });
         if spawned.is_err() {
             return None;
         }
@@ -178,7 +180,10 @@ unsafe fn set_bytes(fmt: u32, bytes: &[u8]) -> bool {
 }
 
 fn utf16_bytes(text: &str) -> Vec<u8> {
-    text.encode_utf16().chain(std::iter::once(0)).flat_map(|u| u.to_le_bytes()).collect()
+    text.encode_utf16()
+        .chain(std::iter::once(0))
+        .flat_map(|u| u.to_le_bytes())
+        .collect()
 }
 
 pub(crate) fn snapshot() -> Snapshot {
@@ -268,7 +273,12 @@ fn read_text() -> Option<String> {
     unsafe {
         let h = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
         let bytes = read_global(h)?;
-        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
+        let units: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_le_bytes(c))
+            .collect();
         Some(win::from_wide(&units)).filter(|s| !s.is_empty())
     }
 }
@@ -281,13 +291,41 @@ fn sequence() -> u32 {
 
 /// Apps where Ctrl+C interrupts and/or Ctrl+V is not paste.
 const TERMINALS: &[&str] = &[
-    "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "openconsole.exe", "wsl.exe",
-    "wezterm-gui.exe", "alacritty.exe", "mintty.exe", "putty.exe", "kitty.exe", "tabby.exe", "hyper.exe",
-    "mobaxterm.exe", "xshell.exe", "securecrt.exe", "termius.exe", "cmder.exe", "conemu64.exe", "conemu.exe",
-    "fluentterminal.app.exe", "warp.exe", "rio.exe", "ghostty.exe",
+    "windowsterminal.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "conhost.exe",
+    "openconsole.exe",
+    "wsl.exe",
+    "wezterm-gui.exe",
+    "alacritty.exe",
+    "mintty.exe",
+    "putty.exe",
+    "kitty.exe",
+    "tabby.exe",
+    "hyper.exe",
+    "mobaxterm.exe",
+    "xshell.exe",
+    "securecrt.exe",
+    "termius.exe",
+    "cmder.exe",
+    "conemu64.exe",
+    "conemu.exe",
+    "fluentterminal.app.exe",
+    "warp.exe",
+    "rio.exe",
+    "ghostty.exe",
 ];
 /// Terminals that only paste with Shift+Insert (Ctrl+V types a literal ^V).
-const SHIFT_INSERT_PASTE: &[&str] = &["putty.exe", "mintty.exe", "kitty.exe", "mobaxterm.exe", "securecrt.exe", "xshell.exe"];
+const SHIFT_INSERT_PASTE: &[&str] = &[
+    "putty.exe",
+    "mintty.exe",
+    "kitty.exe",
+    "mobaxterm.exe",
+    "securecrt.exe",
+    "xshell.exe",
+];
 
 struct Target {
     exe: Option<String>,
@@ -296,7 +334,10 @@ struct Target {
 
 fn target() -> Target {
     let Some(fg) = win::foreground() else {
-        return Target { exe: None, console: false };
+        return Target {
+            exe: None,
+            console: false,
+        };
     };
     let exe = fg.path.as_deref().and_then(win::app_id_for_path);
     let mut class = [0u16; 64];
@@ -343,7 +384,11 @@ pub fn insert_text(text: &str) -> anyhow::Result<()> {
             return Err(e.context("could not write the text to the clipboard"));
         }
         generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-        *pending = Some(Pending { snapshot: snap, generation, expected_seq: sequence() });
+        *pending = Some(Pending {
+            snapshot: snap,
+            generation,
+            expected_seq: sequence(),
+        });
     }
 
     if let Err(e) = press_paste() {
@@ -389,7 +434,11 @@ pub(crate) fn copy_selection_via_ctrl_c() -> Option<String> {
     let t = target();
     let snap = snapshot();
     let before = sequence();
-    let r = if t.is_terminal() { post_shortcut(&[VK_LCONTROL], VK_INSERT) } else { post_shortcut(&[VK_LCONTROL], VK_C) };
+    let r = if t.is_terminal() {
+        post_shortcut(&[VK_LCONTROL], VK_INSERT)
+    } else {
+        post_shortcut(&[VK_LCONTROL], VK_C)
+    };
     if let Err(e) = r {
         log::warn!("copy fallback failed: {e:#}");
         return None;

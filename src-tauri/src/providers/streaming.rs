@@ -137,8 +137,12 @@ async fn google(
         .set_language_codes(languages.iter().take(3).cloned())
         .set_explicit_decoding_config(decoding);
     if !words.is_empty() {
-        let phrases = PhraseSet::new()
-            .set_phrases(words.iter().take(100).map(|w| phrase_set::Phrase::new().set_value(w).set_boost(10.0_f32)));
+        let phrases = PhraseSet::new().set_phrases(
+            words
+                .iter()
+                .take(100)
+                .map(|w| phrase_set::Phrase::new().set_value(w).set_boost(10.0_f32)),
+        );
         config = config.set_adaptation(
             SpeechAdaptation::new()
                 .set_phrase_sets([speech_adaptation::AdaptationPhraseSet::new().set_inline_phrase_set(phrases)]),
@@ -220,7 +224,9 @@ fn azure_audio(id: &str, bytes: &[u8]) -> Message {
 }
 
 pub fn azure_phrase(message: &str) -> anyhow::Result<Option<String>> {
-    let Some((headers, body)) = message.split_once("\r\n\r\n") else { return Ok(None) };
+    let Some((headers, body)) = message.split_once("\r\n\r\n") else {
+        return Ok(None);
+    };
     if !headers.lines().any(|l| {
         l.trim().eq_ignore_ascii_case("Path:speech.phrase") || l.trim().eq_ignore_ascii_case("Path: speech.phrase")
     }) {
@@ -272,9 +278,10 @@ async fn azure_at(
     let c = &cfg.azure;
     let id = uuid::Uuid::new_v4().simple().to_string();
     let mut request = url.as_str().into_client_request()?;
-    request
-        .headers_mut()
-        .insert("Ocp-Apim-Subscription-Key", c.api_key.trim().parse().context("Azure Key 格式不正确")?);
+    request.headers_mut().insert(
+        "Ocp-Apim-Subscription-Key",
+        c.api_key.trim().parse().context("Azure Key 格式不正确")?,
+    );
     request.headers_mut().insert("X-ConnectionId", id.parse()?);
     let (mut socket, _) = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(request))
         .await
@@ -286,7 +293,9 @@ async fn azure_at(
         context["languageId"] = json!({"languages":languages.iter().take(4).collect::<Vec<_>>(),"mode":"DetectAtAudioStart","onSuccess":{"action":"Recognize"},"onUnknown":{"action":"None"},"priority":"PrioritizeLatency"});
     }
     socket.send(azure_text("speech.context", &id, context.clone())).await?;
-    socket.send(azure_audio(&id, &crate::audio::wav::encode_wav(&[], 16000))).await?;
+    socket
+        .send(azure_audio(&id, &crate::audio::wav::encode_wav(&[], 16000)))
+        .await?;
     let mut id = id;
     let mut audio = Vec::new();
     let mut parts = Vec::new();
@@ -463,7 +472,9 @@ mod tests {
 
     #[test]
     fn azure_frames_and_final_only() {
-        let Message::Binary(packet) = azure_audio("abc", &[1, 2]) else { panic!() };
+        let Message::Binary(packet) = azure_audio("abc", &[1, 2]) else {
+            panic!()
+        };
         let size = u16::from_be_bytes([packet[0], packet[1]]) as usize;
         assert_eq!(&packet[size + 2..], &[1, 2]);
         assert_eq!(
@@ -471,12 +482,16 @@ mod tests {
                 .unwrap(),
             Some("你好".into())
         );
-        assert!(azure_phrase("Path:speech.hypothesis\r\n\r\n{\"Text\":\"partial\"}").unwrap().is_none());
+        assert!(azure_phrase("Path:speech.hypothesis\r\n\r\n{\"Text\":\"partial\"}")
+            .unwrap()
+            .is_none());
         assert!(azure_phrase("Path:speech.phrase\r\n\r\n{}").is_err());
     }
     #[test]
     fn errors_are_localized_without_credentials() {
-        assert!(service_error("Google", "RESOURCE_EXHAUSTED").to_string().contains("额度"));
+        assert!(service_error("Google", "RESOURCE_EXHAUSTED")
+            .to_string()
+            .contains("额度"));
         assert!(service_error("Azure", "401 key=secret").to_string().contains("鉴权"));
         assert!(!service_error("Azure", "401 key=secret").to_string().contains("secret"));
     }

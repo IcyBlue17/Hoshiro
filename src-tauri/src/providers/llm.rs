@@ -120,7 +120,18 @@ fn param_key(p: LlmProvider, model: &str, param: &str) -> String {
 /// Run the rewrite for the active provider in `cfg` (honours cfg.timeout_secs).
 pub async fn rewrite(cfg: &LlmConfig, req: &RewriteRequest) -> anyhow::Result<RewriteOutcome> {
     let secs = cfg.timeout_secs.clamp(1, 120) as u64 + (req.duration_secs / 60.0 * 6.0).ceil() as u64;
-    match tokio::time::timeout(Duration::from_secs(secs), rewrite_with(cfg.provider, &cfg.active_endpoint(), req, secs, Effort::parse(&cfg.reasoning_effort))).await {
+    match tokio::time::timeout(
+        Duration::from_secs(secs),
+        rewrite_with(
+            cfg.provider,
+            &cfg.active_endpoint(),
+            req,
+            secs,
+            Effort::parse(&cfg.reasoning_effort),
+        ),
+    )
+    .await
+    {
         Ok(r) => r,
         Err(_) => Err(anyhow!("改写超时（{secs} 秒）")),
     }
@@ -135,7 +146,16 @@ async fn rewrite_with(
 ) -> anyhow::Result<RewriteOutcome> {
     let system = prompts::system_prompt_for(req.mode, req.smart_formatting, req.long_lists);
     let user = prompts::build_user_message(req);
-    let raw = complete(provider, ep, &system, &user, req.mode == Mode::Ask, timeout_secs, effort).await?;
+    let raw = complete(
+        provider,
+        ep,
+        &system,
+        &user,
+        req.mode == Mode::Ask,
+        timeout_secs,
+        effort,
+    )
+    .await?;
     finalize(req, &raw)
 }
 
@@ -159,7 +179,11 @@ pub(crate) fn finalize(req: &RewriteRequest, raw: &str) -> anyhow::Result<Rewrit
             Ok(RewriteOutcome::Insert(out))
         }
         Mode::Ask => {
-            let has_selection = req.selected_text.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+            let has_selection = req
+                .selected_text
+                .as_deref()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
             parse_ask(raw, has_selection)
         }
     }
@@ -171,7 +195,13 @@ fn strip_code_fence(s: &str) -> String {
     let t = s.trim();
     if let Some(rest) = t.strip_prefix("```") {
         let rest = match rest.find('\n') {
-            Some(i) if rest[..i].chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => &rest[i + 1..],
+            Some(i)
+                if rest[..i]
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
+            {
+                &rest[i + 1..]
+            }
             _ => rest,
         };
         let rest = rest.trim_end();
@@ -186,16 +216,38 @@ fn is_preface_line(line: &str) -> bool {
         return false;
     }
     let lower = l.to_lowercase();
-    ["以下是", "下面是", "这是", "好的", "当然", "整理后", "润色后", "翻译如下", "译文", "here is", "here's", "here are", "sure", "certainly", "of course", "the following", "cleaned", "translation"]
-        .iter()
-        .any(|p| lower.starts_with(p))
+    [
+        "以下是",
+        "下面是",
+        "这是",
+        "好的",
+        "当然",
+        "整理后",
+        "润色后",
+        "翻译如下",
+        "译文",
+        "here is",
+        "here's",
+        "here are",
+        "sure",
+        "certainly",
+        "of course",
+        "the following",
+        "cleaned",
+        "translation",
+    ]
+    .iter()
+    .any(|p| lower.starts_with(p))
 }
 
 /// Trim, drop wrapping quotes / code fences / tags / "以下是…：" prefaces.
 pub fn clean_output(raw: &str) -> String {
     let mut s = strip_code_fence(raw);
     if s.starts_with("<analysis>") {
-        s = s.split_once("</analysis>").map(|(_, text)| text.trim().to_string()).unwrap_or_default();
+        s = s
+            .split_once("</analysis>")
+            .map(|(_, text)| text.trim().to_string())
+            .unwrap_or_default();
     }
     for tag in ["transcript", "output", "result", "text"] {
         let open = format!("<{tag}>");
@@ -221,9 +273,39 @@ pub fn clean_output(raw: &str) -> String {
 }
 
 const ASSISTANT_OPENERS: &[&str] = &[
-    "好的", "好的，", "当然", "没问题", "抱歉", "对不起", "很抱歉", "我无法", "我不能", "我没办法", "作为一个", "作为ai", "作为 ai", "以下是", "下面是", "为您", "为你",
-    "sure", "certainly", "of course", "absolutely", "i'm sorry", "i am sorry", "sorry,", "i cannot", "i can't", "i'm unable", "as an ai", "here is", "here's", "here are",
-    "great question", "happy to help",
+    "好的",
+    "好的，",
+    "当然",
+    "没问题",
+    "抱歉",
+    "对不起",
+    "很抱歉",
+    "我无法",
+    "我不能",
+    "我没办法",
+    "作为一个",
+    "作为ai",
+    "作为 ai",
+    "以下是",
+    "下面是",
+    "为您",
+    "为你",
+    "sure",
+    "certainly",
+    "of course",
+    "absolutely",
+    "i'm sorry",
+    "i am sorry",
+    "sorry,",
+    "i cannot",
+    "i can't",
+    "i'm unable",
+    "as an ai",
+    "here is",
+    "here's",
+    "here are",
+    "great question",
+    "happy to help",
 ];
 
 /// Heuristic guard: did the model answer/chat instead of cleaning up the dictation?
@@ -239,7 +321,9 @@ pub(crate) fn looks_like_assistant_reply(transcript: &str, output: &str) -> bool
         return true;
     }
     let head: String = t.chars().take(40).collect();
-    ASSISTANT_OPENERS.iter().any(|op| o.starts_with(op) && !head.contains(op.trim_end_matches('，')))
+    ASSISTANT_OPENERS
+        .iter()
+        .any(|op| o.starts_with(op) && !head.contains(op.trim_end_matches('，')))
 }
 
 fn json_candidates(raw: &str) -> Vec<String> {
@@ -290,8 +374,15 @@ pub fn parse_ask(raw: &str, has_selection: bool) -> anyhow::Result<RewriteOutcom
     let mut text: Option<String> = None;
     for cand in json_candidates(raw) {
         if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&cand) {
-            action = map.get("action").and_then(|v| v.as_str()).map(|s| s.trim().to_lowercase());
-            text = map.get("text").or_else(|| map.get("answer")).and_then(|v| v.as_str()).map(str::to_string);
+            action = map
+                .get("action")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_lowercase());
+            text = map
+                .get("text")
+                .or_else(|| map.get("answer"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
             if text.is_some() {
                 break;
             }
@@ -349,7 +440,9 @@ pub(crate) async fn complete(
     let r = match provider {
         LlmProvider::Gemini => gemini_complete(ep, system, user, json_mode, timeout, effort).await,
         LlmProvider::Anthropic => anthropic_complete(ep, system, user, timeout, effort).await,
-        LlmProvider::Openai | LlmProvider::Cloudflare => openai_complete(provider, ep, system, user, timeout, effort).await,
+        LlmProvider::Openai | LlmProvider::Cloudflare => {
+            openai_complete(provider, ep, system, user, timeout, effort).await
+        }
     };
     r.map_err(anyhow::Error::new)
 }
@@ -361,7 +454,10 @@ async fn post_json(
     body: &Value,
     timeout: Duration,
 ) -> Result<Value, Failure> {
-    let mut rb = CLIENT.post(url).timeout(timeout).header("Content-Type", "application/json");
+    let mut rb = CLIENT
+        .post(url)
+        .timeout(timeout)
+        .header("Content-Type", "application/json");
     for (k, v) in headers {
         rb = rb.header(*k, v.as_str());
     }
@@ -371,10 +467,30 @@ async fn post_json(
     if !status.is_success() {
         return Err(status_failure(label, status.as_u16(), &text));
     }
-    let v: Value = serde_json::from_str(&text).map_err(|_| Failure { message: format!("{label} 返回了无法解析的响应"), retryable: false, status: None })?;
-    let model = body.get("model").and_then(Value::as_str).unwrap_or_else(|| url.split("/models/").nth(1).unwrap_or("").split(':').next().unwrap_or(""));
+    let v: Value = serde_json::from_str(&text).map_err(|_| Failure {
+        message: format!("{label} 返回了无法解析的响应"),
+        retryable: false,
+        status: None,
+    })?;
+    let model = body.get("model").and_then(Value::as_str).unwrap_or_else(|| {
+        url.split("/models/")
+            .nth(1)
+            .unwrap_or("")
+            .split(':')
+            .next()
+            .unwrap_or("")
+    });
     // Speech recognition records plain "Cloudflare"; keep the rewrite model apart from it.
-    crate::usage::record(if label == "Cloudflare" { "Cloudflare Workers AI" } else { label }, model, &v, 0.0);
+    crate::usage::record(
+        if label == "Cloudflare" {
+            "Cloudflare Workers AI"
+        } else {
+            label
+        },
+        model,
+        &v,
+        0.0,
+    );
     Ok(v)
 }
 
@@ -452,11 +568,19 @@ async fn gemini_complete(
             Err(f) => return Err(f),
         }
     }
-    Err(Failure { message: "Gemini 请求失败".into(), retryable: false, status: None })
+    Err(Failure {
+        message: "Gemini 请求失败".into(),
+        retryable: false,
+        status: None,
+    })
 }
 
 fn extract_gemini(v: &Value) -> Result<String, Failure> {
-    let fail = |m: &str| Failure { message: m.to_string(), retryable: false, status: None };
+    let fail = |m: &str| Failure {
+        message: m.to_string(),
+        retryable: false,
+        status: None,
+    };
     let parts = v.pointer("/candidates/0/content/parts").and_then(|p| p.as_array());
     let text: String = parts
         .map(|ps| {
@@ -488,10 +612,19 @@ fn anthropic_base(ep: &LlmEndpointConfig) -> String {
     base.strip_suffix("/v1").unwrap_or(base).to_string()
 }
 
-async fn anthropic_complete(ep: &LlmEndpointConfig, system: &str, user: &str, timeout: Duration, effort: Effort) -> Result<String, Failure> {
+async fn anthropic_complete(
+    ep: &LlmEndpointConfig,
+    system: &str,
+    user: &str,
+    timeout: Duration,
+    effort: Effort,
+) -> Result<String, Failure> {
     let model = ep.model.trim().to_string();
     let url = format!("{}/v1/messages", anthropic_base(ep));
-    let headers = [("x-api-key", ep.api_key.trim().to_string()), ("anthropic-version", "2023-06-01".to_string())];
+    let headers = [
+        ("x-api-key", ep.api_key.trim().to_string()),
+        ("anthropic-version", "2023-06-01".to_string()),
+    ];
     // Current Claude models think adaptively by default, which multiplies rewrite latency.
     // Off: thinking disabled -> (models that refuse it) effort low -> plain.
     // Low/Medium/High: output_config.effort -> (older models) legacy thinking budget -> plain.
@@ -547,13 +680,19 @@ async fn anthropic_complete(ep: &LlmEndpointConfig, system: &str, user: &str, ti
             Err(f) if matches!(mode, AnthropicMode::Effort(_)) && mentions(&f, "effort") => {
                 REJECTED_PARAMS.lock().insert(key("effort"));
             }
-            Err(f) if matches!(mode, AnthropicMode::Budget(_)) && (mentions(&f, "thinking") || mentions(&f, "budget")) => {
+            Err(f)
+                if matches!(mode, AnthropicMode::Budget(_)) && (mentions(&f, "thinking") || mentions(&f, "budget")) =>
+            {
                 REJECTED_PARAMS.lock().insert(key("budget"));
             }
             Err(f) => return Err(f),
         }
     }
-    Err(Failure { message: "Anthropic 请求失败".into(), retryable: false, status: None })
+    Err(Failure {
+        message: "Anthropic 请求失败".into(),
+        retryable: false,
+        status: None,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -578,7 +717,11 @@ fn extract_anthropic(v: &Value) -> Result<String, Failure> {
         })
         .unwrap_or_default();
     if text.trim().is_empty() {
-        return Err(Failure { message: "Anthropic 没有返回内容".into(), retryable: false, status: None });
+        return Err(Failure {
+            message: "Anthropic 没有返回内容".into(),
+            retryable: false,
+            status: None,
+        });
     }
     Ok(text)
 }
@@ -587,11 +730,22 @@ fn extract_anthropic(v: &Value) -> Result<String, Failure> {
 
 fn openai_base(ep: &LlmEndpointConfig) -> String {
     let base = trim_base(&ep.base_url);
-    if base.is_empty() { OPENAI_DEFAULT_BASE.to_string() } else { base.to_string() }
+    if base.is_empty() {
+        OPENAI_DEFAULT_BASE.to_string()
+    } else {
+        base.to_string()
+    }
 }
 
 /// Also serves Cloudflare Workers AI, whose chat endpoint is OpenAI-compatible.
-async fn openai_complete(provider: LlmProvider, ep: &LlmEndpointConfig, system: &str, user: &str, timeout: Duration, effort: Effort) -> Result<String, Failure> {
+async fn openai_complete(
+    provider: LlmProvider,
+    ep: &LlmEndpointConfig,
+    system: &str,
+    user: &str,
+    timeout: Duration,
+    effort: Effort,
+) -> Result<String, Failure> {
     let model = ep.model.trim().to_string();
     let url = format!("{}/chat/completions", openai_base(ep));
     let headers = [("Authorization", format!("Bearer {}", ep.api_key.trim()))];
@@ -626,17 +780,29 @@ async fn openai_complete(provider: LlmProvider, ep: &LlmEndpointConfig, system: 
             Err(f) => return Err(f),
         }
     }
-    Err(Failure { message: format!("{}请求失败", provider_label(provider)), retryable: false, status: None })
+    Err(Failure {
+        message: format!("{}请求失败", provider_label(provider)),
+        retryable: false,
+        status: None,
+    })
 }
 
 fn extract_openai(v: &Value) -> Result<String, Failure> {
     let text = match v.pointer("/choices/0/message/content") {
         Some(Value::String(s)) => s.clone(),
-        Some(Value::Array(parts)) => parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join(""),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join(""),
         _ => String::new(),
     };
     if text.trim().is_empty() {
-        return Err(Failure { message: "OpenAI 兼容服务没有返回内容".into(), retryable: false, status: None });
+        return Err(Failure {
+            message: "OpenAI 兼容服务没有返回内容".into(),
+            retryable: false,
+            status: None,
+        });
     }
     Ok(text)
 }
@@ -654,7 +820,11 @@ async fn get_json(label: &str, url: &str, headers: &[(&str, String)]) -> Result<
     if !status.is_success() {
         return Err(status_failure(label, status.as_u16(), &text));
     }
-    serde_json::from_str(&text).map_err(|_| Failure { message: format!("{label} 返回了无法解析的响应"), retryable: false, status: None })
+    serde_json::from_str(&text).map_err(|_| Failure {
+        message: format!("{label} 返回了无法解析的响应"),
+        retryable: false,
+        status: None,
+    })
 }
 
 pub async fn list_models(provider: LlmProvider, cfg: &LlmEndpointConfig) -> anyhow::Result<Vec<String>> {
@@ -685,7 +855,11 @@ pub async fn list_models(provider: LlmProvider, cfg: &LlmEndpointConfig) -> anyh
                         }
                     }
                 }
-                page_token = v.get("nextPageToken").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(str::to_string);
+                page_token = v
+                    .get("nextPageToken")
+                    .and_then(|t| t.as_str())
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string);
                 if page_token.is_none() {
                     break;
                 }
@@ -712,7 +886,10 @@ pub async fn list_models(provider: LlmProvider, cfg: &LlmEndpointConfig) -> anyh
 
 fn collect_ids(v: &Value, out: &mut Vec<String>) {
     if let Some(arr) = v.get("data").and_then(|d| d.as_array()) {
-        out.extend(arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(str::to_string)));
+        out.extend(
+            arr.iter()
+                .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(str::to_string)),
+        );
     }
 }
 
@@ -741,10 +918,22 @@ pub async fn test_llm_with(provider: LlmProvider, cfg: &LlmEndpointConfig, effor
     let latency_ms = start.elapsed().as_millis() as u64;
     match r {
         Ok(Ok(RewriteOutcome::Insert(t))) | Ok(Ok(RewriteOutcome::Replace(t))) | Ok(Ok(RewriteOutcome::Answer(t))) => {
-            TestResult { ok: true, message: format!("连接成功（{latency_ms} ms）：{t}"), latency_ms }
+            TestResult {
+                ok: true,
+                message: format!("连接成功（{latency_ms} ms）：{t}"),
+                latency_ms,
+            }
         }
-        Ok(Err(e)) => TestResult { ok: false, message: e.to_string(), latency_ms },
-        Err(_) => TestResult { ok: false, message: "请求超时".into(), latency_ms },
+        Ok(Err(e)) => TestResult {
+            ok: false,
+            message: e.to_string(),
+            latency_ms,
+        },
+        Err(_) => TestResult {
+            ok: false,
+            message: "请求超时".into(),
+            latency_ms,
+        },
     }
 }
 
@@ -783,7 +972,10 @@ mod tests {
         assert_eq!(clean_output("```\n你好\n```"), "你好");
         assert_eq!(clean_output("```text\nline1\nline2\n```"), "line1\nline2");
         assert_eq!(clean_output("以下是整理后的文本：\n明天开会。"), "明天开会。");
-        assert_eq!(clean_output("Here is the cleaned text:\nSee you tomorrow."), "See you tomorrow.");
+        assert_eq!(
+            clean_output("Here is the cleaned text:\nSee you tomorrow."),
+            "See you tomorrow."
+        );
         assert_eq!(clean_output("<transcript>你好</transcript>"), "你好");
         assert_eq!(clean_output("Output: ok"), "ok");
         // Legit content is untouched.
@@ -794,8 +986,14 @@ mod tests {
 
     #[test]
     fn assistant_guard() {
-        assert!(looks_like_assistant_reply("今天北京天气怎么样", "好的，今天北京天气晴朗，气温 20 度。"));
-        assert!(looks_like_assistant_reply("write me a poem", "Sure! Here's a poem about the sea:"));
+        assert!(looks_like_assistant_reply(
+            "今天北京天气怎么样",
+            "好的，今天北京天气晴朗，气温 20 度。"
+        ));
+        assert!(looks_like_assistant_reply(
+            "write me a poem",
+            "Sure! Here's a poem about the sea:"
+        ));
         assert!(looks_like_assistant_reply("帮我写个邮件", &"很长的内容".repeat(30)));
         assert!(!looks_like_assistant_reply("好的我马上到", "好的，我马上到。"));
         assert!(!looks_like_assistant_reply("嗯 好的 我来了", "好的，我来了。"));
@@ -806,18 +1004,27 @@ mod tests {
     #[test]
     fn dictation_finalize_falls_back_to_transcript() {
         let r = req(Mode::Dictation, "今天天气怎么样");
-        assert_eq!(finalize(&r, "今天天气怎么样？").unwrap(), RewriteOutcome::Insert("今天天气怎么样？".into()));
+        assert_eq!(
+            finalize(&r, "今天天气怎么样？").unwrap(),
+            RewriteOutcome::Insert("今天天气怎么样？".into())
+        );
         assert_eq!(
             finalize(&r, "好的，今天天气很好。").unwrap(),
             RewriteOutcome::Insert("今天天气怎么样".into())
         );
-        assert_eq!(finalize(&r, "   ").unwrap(), RewriteOutcome::Insert("今天天气怎么样".into()));
+        assert_eq!(
+            finalize(&r, "   ").unwrap(),
+            RewriteOutcome::Insert("今天天气怎么样".into())
+        );
     }
 
     #[test]
     fn translation_finalize() {
         let r = req(Mode::Translation, "你好");
-        assert_eq!(finalize(&r, "\"Hello\"").unwrap(), RewriteOutcome::Insert("Hello".into()));
+        assert_eq!(
+            finalize(&r, "\"Hello\"").unwrap(),
+            RewriteOutcome::Insert("Hello".into())
+        );
         assert!(finalize(&r, "").is_err());
     }
 
@@ -831,18 +1038,31 @@ mod tests {
             RewriteOutcome::Answer("42".into())
         );
         assert_eq!(
-            parse_ask("好的，结果如下：\n{\"action\": \"insert\", \"text\": \"第一行\\n第二行\"} 希望有帮助", false).unwrap(),
+            parse_ask(
+                "好的，结果如下：\n{\"action\": \"insert\", \"text\": \"第一行\\n第二行\"} 希望有帮助",
+                false
+            )
+            .unwrap(),
             RewriteOutcome::Insert("第一行\n第二行".into())
         );
-        assert_eq!(parse_ask("{\"action\":\"weird\",\"text\":\"x\"}", true).unwrap(), RewriteOutcome::Answer("x".into()));
+        assert_eq!(
+            parse_ask("{\"action\":\"weird\",\"text\":\"x\"}", true).unwrap(),
+            RewriteOutcome::Answer("x".into())
+        );
     }
 
     #[test]
     fn ask_parsing_invalid_falls_back_to_answer() {
-        assert_eq!(parse_ask("光速约为 3 亿米每秒。", false).unwrap(), RewriteOutcome::Answer("光速约为 3 亿米每秒。".into()));
+        assert_eq!(
+            parse_ask("光速约为 3 亿米每秒。", false).unwrap(),
+            RewriteOutcome::Answer("光速约为 3 亿米每秒。".into())
+        );
         // Broken JSON (raw newline inside the string) is recovered leniently.
         let broken = "{\"action\":\"insert\",\"text\":\"line1\nline2\"}";
-        assert_eq!(parse_ask(broken, false).unwrap(), RewriteOutcome::Insert("line1\nline2".into()));
+        assert_eq!(
+            parse_ask(broken, false).unwrap(),
+            RewriteOutcome::Insert("line1\nline2".into())
+        );
         assert!(parse_ask("   ", false).is_err());
         assert!(parse_ask("{\"action\":\"answer\",\"text\":\"\"}", false).is_err());
     }
@@ -876,7 +1096,10 @@ mod tests {
     #[tokio::test]
     async fn missing_key_is_a_clear_error() {
         let cfg = LlmConfig::default();
-        let err = rewrite(&cfg, &req(Mode::Dictation, "你好")).await.unwrap_err().to_string();
+        let err = rewrite(&cfg, &req(Mode::Dictation, "你好"))
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("API Key"), "{err}");
     }
 
@@ -884,16 +1107,27 @@ mod tests {
     async fn gemini_retries_without_thinking_config_and_remembers() {
         use crate::providers::http::testserver::serve;
         let (base, seen) = serve(vec![
-            (400, r#"{"error":{"message":"Budget 0 is invalid. This model only works in thinking mode."}}"#),
+            (
+                400,
+                r#"{"error":{"message":"Budget 0 is invalid. This model only works in thinking mode."}}"#,
+            ),
             (200, r#"{"candidates":[{"content":{"parts":[{"text":"你好世界"}]}}]}"#),
             (200, r#"{"candidates":[{"content":{"parts":[{"text":"再见"}]}}]}"#),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "gk".into(), base_url: base, model: "gemini-test-thinking-only".into() };
+        let ep = LlmEndpointConfig {
+            api_key: "gk".into(),
+            base_url: base,
+            model: "gemini-test-thinking-only".into(),
+        };
         let r = req(Mode::Dictation, "嗯 你好 世界");
-        let out = rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off).await.unwrap();
+        let out = rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
         assert_eq!(out, RewriteOutcome::Insert("你好世界".into()));
-        let out = rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off).await.unwrap();
+        let out = rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
         assert_eq!(out, RewriteOutcome::Insert("再见".into()));
         let reqs = seen.lock().unwrap();
         assert_eq!(reqs.len(), 3);
@@ -908,8 +1142,20 @@ mod tests {
     async fn openai_and_anthropic_requests() {
         use crate::providers::http::testserver::serve;
         let (base, seen) = serve(vec![(200, r#"{"choices":[{"message":{"content":"Hello"}}]}"#)]).await;
-        let ep = LlmEndpointConfig { api_key: "ok".into(), base_url: format!("{base}/v1"), model: "m".into() };
-        let out = rewrite_with(LlmProvider::Openai, &ep, &req(Mode::Translation, "你好"), 10, Effort::Off).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "ok".into(),
+            base_url: format!("{base}/v1"),
+            model: "m".into(),
+        };
+        let out = rewrite_with(
+            LlmProvider::Openai,
+            &ep,
+            &req(Mode::Translation, "你好"),
+            10,
+            Effort::Off,
+        )
+        .await
+        .unwrap();
         assert_eq!(out, RewriteOutcome::Insert("Hello".into()));
         {
             let reqs = seen.lock().unwrap();
@@ -917,9 +1163,19 @@ mod tests {
             assert!(reqs[0].to_lowercase().contains("authorization: bearer ok"));
         }
 
-        let (base, seen) = serve(vec![(200, r#"{"content":[{"type":"text","text":"{\"action\":\"answer\",\"text\":\"42\"}"}]}"#)]).await;
-        let ep = LlmEndpointConfig { api_key: "ak".into(), base_url: base, model: "claude-x".into() };
-        let out = rewrite_with(LlmProvider::Anthropic, &ep, &req(Mode::Ask, "六乘七"), 10, Effort::Off).await.unwrap();
+        let (base, seen) = serve(vec![(
+            200,
+            r#"{"content":[{"type":"text","text":"{\"action\":\"answer\",\"text\":\"42\"}"}]}"#,
+        )])
+        .await;
+        let ep = LlmEndpointConfig {
+            api_key: "ak".into(),
+            base_url: base,
+            model: "claude-x".into(),
+        };
+        let out = rewrite_with(LlmProvider::Anthropic, &ep, &req(Mode::Ask, "六乘七"), 10, Effort::Off)
+            .await
+            .unwrap();
         assert_eq!(out, RewriteOutcome::Answer("42".into()));
         let reqs = seen.lock().unwrap();
         assert!(reqs[0].starts_with("POST /v1/messages"));
@@ -939,10 +1195,24 @@ mod tests {
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "ak".into(), base_url: base, model: "claude-test-fallback".into() };
+        let ep = LlmEndpointConfig {
+            api_key: "ak".into(),
+            base_url: base,
+            model: "claude-test-fallback".into(),
+        };
         let r = req(Mode::Dictation, "嗯 你好 世界");
-        assert_eq!(rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off).await.unwrap(), RewriteOutcome::Insert("你好世界".into()));
-        assert_eq!(rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off).await.unwrap(), RewriteOutcome::Insert("你好世界".into()));
+        assert_eq!(
+            rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off)
+                .await
+                .unwrap(),
+            RewriteOutcome::Insert("你好世界".into())
+        );
+        assert_eq!(
+            rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off)
+                .await
+                .unwrap(),
+            RewriteOutcome::Insert("你好世界".into())
+        );
         let reqs = seen.lock().unwrap();
         assert_eq!(reqs.len(), 4);
         assert!(reqs[0].contains(r#""thinking":{"type":"disabled"}"#) && !reqs[0].contains("temperature"));
@@ -959,12 +1229,30 @@ mod tests {
     fn effort_parsing_and_gemini_mapping() {
         assert_eq!(Effort::parse("High"), Effort::High);
         assert_eq!(Effort::parse("bogus"), Effort::Off);
-        assert_eq!(gemini_thinking("gemini-2.5-flash", Effort::Off), json!({"thinkingBudget": 0}));
-        assert_eq!(gemini_thinking("gemini-2.5-flash", Effort::Medium), json!({"thinkingBudget": 8192}));
-        assert_eq!(gemini_thinking("gemini-2.5-flash", Effort::High), json!({"thinkingBudget": 24576}));
-        assert_eq!(gemini_thinking("gemini-3-flash-preview", Effort::Off), json!({"thinkingLevel": "minimal"}));
-        assert_eq!(gemini_thinking("gemini-3-pro", Effort::Low), json!({"thinkingLevel": "low"}));
-        assert_eq!(gemini_thinking("gemini-3-pro", Effort::High), json!({"thinkingLevel": "high"}));
+        assert_eq!(
+            gemini_thinking("gemini-2.5-flash", Effort::Off),
+            json!({"thinkingBudget": 0})
+        );
+        assert_eq!(
+            gemini_thinking("gemini-2.5-flash", Effort::Medium),
+            json!({"thinkingBudget": 8192})
+        );
+        assert_eq!(
+            gemini_thinking("gemini-2.5-flash", Effort::High),
+            json!({"thinkingBudget": 24576})
+        );
+        assert_eq!(
+            gemini_thinking("gemini-3-flash-preview", Effort::Off),
+            json!({"thinkingLevel": "minimal"})
+        );
+        assert_eq!(
+            gemini_thinking("gemini-3-pro", Effort::Low),
+            json!({"thinkingLevel": "low"})
+        );
+        assert_eq!(
+            gemini_thinking("gemini-3-pro", Effort::High),
+            json!({"thinkingLevel": "high"})
+        );
     }
 
     #[tokio::test]
@@ -973,25 +1261,53 @@ mod tests {
         let ok = r#"{"candidates":[{"content":{"parts":[{"text":"好"}]}}]}"#;
         let (base, seen) = serve(vec![(200, ok), (200, ok)]).await;
         let r = req(Mode::Dictation, "好");
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base.clone(), model: "gemini-2.5-test-a".into() };
-        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Medium).await.unwrap();
-        let ep3 = LlmEndpointConfig { model: "gemini-3-test-a".into(), ..ep };
-        rewrite_with(LlmProvider::Gemini, &ep3, &r, 10, Effort::Off).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base.clone(),
+            model: "gemini-2.5-test-a".into(),
+        };
+        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Medium)
+            .await
+            .unwrap();
+        let ep3 = LlmEndpointConfig {
+            model: "gemini-3-test-a".into(),
+            ..ep
+        };
+        rewrite_with(LlmProvider::Gemini, &ep3, &r, 10, Effort::Off)
+            .await
+            .unwrap();
         {
             let reqs = seen.lock().unwrap();
-            assert_eq!(body_of(&reqs[0])["generationConfig"]["thinkingConfig"], json!({"thinkingBudget": 8192}));
-            assert_eq!(body_of(&reqs[1])["generationConfig"]["thinkingConfig"], json!({"thinkingLevel": "minimal"}));
+            assert_eq!(
+                body_of(&reqs[0])["generationConfig"]["thinkingConfig"],
+                json!({"thinkingBudget": 8192})
+            );
+            assert_eq!(
+                body_of(&reqs[1])["generationConfig"]["thinkingConfig"],
+                json!({"thinkingLevel": "minimal"})
+            );
         }
 
         let (base, seen) = serve(vec![
-            (400, r#"{"error":{"message":"Thinking level minimal is not supported"}}"#),
+            (
+                400,
+                r#"{"error":{"message":"Thinking level minimal is not supported"}}"#,
+            ),
             (200, ok),
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "gemini-3-test-b".into() };
-        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off).await.unwrap();
-        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "gemini-3-test-b".into(),
+        };
+        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Gemini, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
         let reqs = seen.lock().unwrap();
         assert!(reqs[0].contains("thinkingLevel"));
         assert!(!reqs[1].contains("thinkingConfig") && !reqs[2].contains("thinkingConfig"));
@@ -1003,20 +1319,48 @@ mod tests {
         use crate::types::CloudflareLlmConfig;
         let (base, seen) = serve(vec![
             (200, r#"{"choices":[{"message":{"content":"Hello"}}]}"#),
-            (401, r#"{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}"#),
+            (
+                401,
+                r#"{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}"#,
+            ),
         ])
         .await;
-        let cf = CloudflareLlmConfig { account_id: "abc123".into(), api_key: "cf-token".into(), model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into() };
+        let cf = CloudflareLlmConfig {
+            account_id: "abc123".into(),
+            api_key: "cf-token".into(),
+            model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into(),
+        };
         let ep = cf.endpoint(&format!("{base}/client/v4"));
-        let out = rewrite_with(LlmProvider::Cloudflare, &ep, &req(Mode::Translation, "你好"), 10, Effort::Off).await.unwrap();
+        let out = rewrite_with(
+            LlmProvider::Cloudflare,
+            &ep,
+            &req(Mode::Translation, "你好"),
+            10,
+            Effort::Off,
+        )
+        .await
+        .unwrap();
         assert_eq!(out, RewriteOutcome::Insert("Hello".into()));
         {
             let reqs = seen.lock().unwrap();
-            assert!(reqs[0].starts_with("POST /client/v4/accounts/abc123/ai/v1/chat/completions"), "{}", reqs[0]);
+            assert!(
+                reqs[0].starts_with("POST /client/v4/accounts/abc123/ai/v1/chat/completions"),
+                "{}",
+                reqs[0]
+            );
             assert!(reqs[0].to_lowercase().contains("authorization: bearer cf-token"));
             assert!(reqs[0].contains("@cf/meta/llama-3.3-70b-instruct-fp8-fast"));
         }
-        let err = rewrite_with(LlmProvider::Cloudflare, &ep, &req(Mode::Translation, "你好"), 10, Effort::Off).await.unwrap_err().to_string();
+        let err = rewrite_with(
+            LlmProvider::Cloudflare,
+            &ep,
+            &req(Mode::Translation, "你好"),
+            10,
+            Effort::Off,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
         assert!(err.starts_with("Cloudflare API Key 无效"), "{err}");
     }
 
@@ -1024,10 +1368,23 @@ mod tests {
     async fn cloudflare_requires_a_valid_account_id() {
         use crate::types::CloudflareLlmConfig;
         for id in ["", "ab/../cd"] {
-            let cf = CloudflareLlmConfig { account_id: id.into(), api_key: "k".into(), model: "m".into() };
+            let cf = CloudflareLlmConfig {
+                account_id: id.into(),
+                api_key: "k".into(),
+                model: "m".into(),
+            };
             let ep = cf.endpoint(crate::types::CLOUDFLARE_API_BASE);
             assert!(ep.base_url.is_empty());
-            let err = rewrite_with(LlmProvider::Cloudflare, &ep, &req(Mode::Dictation, "你好"), 10, Effort::Off).await.unwrap_err().to_string();
+            let err = rewrite_with(
+                LlmProvider::Cloudflare,
+                &ep,
+                &req(Mode::Dictation, "你好"),
+                10,
+                Effort::Off,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
             assert!(err.contains("Cloudflare 账户 ID"), "{err}");
         }
     }
@@ -1041,7 +1398,10 @@ mod tests {
         s.asr.cloudflare.api_key = "asr-token".into();
         let ep = s.llm.resolved(&s.asr).active_endpoint();
         assert_eq!(ep.api_key, "asr-token");
-        assert_eq!(ep.base_url, "https://api.cloudflare.com/client/v4/accounts/asracct/ai/v1");
+        assert_eq!(
+            ep.base_url,
+            "https://api.cloudflare.com/client/v4/accounts/asracct/ai/v1"
+        );
         assert!(s.llm.resolved(&s.asr).ready());
         // The unresolved config is untouched, and the LLM's own values win.
         assert!(!s.llm.ready());
@@ -1055,25 +1415,48 @@ mod tests {
         let ok = r#"{"choices":[{"message":{"content":"Hi"}}]}"#;
         let (base, seen) = serve(vec![(200, ok), (200, ok)]).await;
         let r = req(Mode::Translation, "你好");
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "o-test-a".into() };
-        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Off).await.unwrap();
-        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::High).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "o-test-a".into(),
+        };
+        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::High)
+            .await
+            .unwrap();
         {
             let reqs = seen.lock().unwrap();
             assert!(!reqs[0].contains("reasoning_effort"));
             assert_eq!(body_of(&reqs[1])["reasoning_effort"], "high");
         }
         let (base, seen) = serve(vec![
-            (400, r#"{"error":{"message":"Unrecognized request argument: reasoning_effort"}}"#),
+            (
+                400,
+                r#"{"error":{"message":"Unrecognized request argument: reasoning_effort"}}"#,
+            ),
             (200, ok),
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "o-test-b".into() };
-        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Low).await.unwrap();
-        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Low).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "o-test-b".into(),
+        };
+        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Low)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Openai, &ep, &r, 10, Effort::Low)
+            .await
+            .unwrap();
         let reqs = seen.lock().unwrap();
-        assert!(reqs[0].contains("reasoning_effort") && !reqs[1].contains("reasoning_effort") && !reqs[2].contains("reasoning_effort"));
+        assert!(
+            reqs[0].contains("reasoning_effort")
+                && !reqs[1].contains("reasoning_effort")
+                && !reqs[2].contains("reasoning_effort")
+        );
     }
 
     #[tokio::test]
@@ -1082,9 +1465,17 @@ mod tests {
         let ok = r#"{"content":[{"type":"text","text":"好"}]}"#;
         let r = req(Mode::Dictation, "好");
         let (base, seen) = serve(vec![(200, ok), (200, ok)]).await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "claude-test-shape".into() };
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off).await.unwrap();
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::High).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "claude-test-shape".into(),
+        };
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::High)
+            .await
+            .unwrap();
         {
             let reqs = seen.lock().unwrap();
             let (off, high) = (body_of(&reqs[0]), body_of(&reqs[1]));
@@ -1101,9 +1492,17 @@ mod tests {
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "claude-test-budget".into() };
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Medium).await.unwrap();
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::High).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "claude-test-budget".into(),
+        };
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Medium)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::High)
+            .await
+            .unwrap();
         let reqs = seen.lock().unwrap();
         let (b1, b2) = (body_of(&reqs[1]), body_of(&reqs[2]));
         assert_eq!(b1["thinking"], json!({"type": "enabled", "budget_tokens": 4096}));
@@ -1118,13 +1517,28 @@ mod tests {
         use crate::providers::http::testserver::serve;
         let ok = r#"{"content":[{"type":"text","text":"好"}]}"#;
         let (base, seen) = serve(vec![
-            (400, r#"{"error":{"message":"output_config.effort: extra inputs are not permitted"}}"#),
+            (
+                400,
+                r#"{"error":{"message":"output_config.effort: extra inputs are not permitted"}}"#,
+            ),
             (400, r#"{"error":{"message":"thinking is not supported"}}"#),
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "claude-test-plain".into() };
-        rewrite_with(LlmProvider::Anthropic, &ep, &req(Mode::Dictation, "好"), 10, Effort::Low).await.unwrap();
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "claude-test-plain".into(),
+        };
+        rewrite_with(
+            LlmProvider::Anthropic,
+            &ep,
+            &req(Mode::Dictation, "好"),
+            10,
+            Effort::Low,
+        )
+        .await
+        .unwrap();
         let reqs = seen.lock().unwrap();
         let last = body_of(&reqs[2]);
         assert!(last.get("thinking").is_none() && last.get("output_config").is_none());
@@ -1135,15 +1549,26 @@ mod tests {
         use crate::providers::http::testserver::serve;
         let ok = r#"{"content":[{"type":"text","text":"好"}]}"#;
         let (base, seen) = serve(vec![
-            (400, r#"{"error":{"message":"system.0.cache_control: Extra inputs are not permitted"}}"#),
+            (
+                400,
+                r#"{"error":{"message":"system.0.cache_control: Extra inputs are not permitted"}}"#,
+            ),
             (200, ok),
             (200, ok),
         ])
         .await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: "claude-test-cache".into() };
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: "claude-test-cache".into(),
+        };
         let r = req(Mode::Dictation, "好");
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off).await.unwrap();
-        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off).await.unwrap();
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
+        rewrite_with(LlmProvider::Anthropic, &ep, &r, 10, Effort::Off)
+            .await
+            .unwrap();
         let reqs = seen.lock().unwrap();
         assert!(reqs[0].contains("cache_control"));
         for q in &reqs[1..] {
@@ -1161,7 +1586,11 @@ mod tests {
             {"name":"models/embedding-001","supportedGenerationMethods":["embedContent"]},
             {"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent","countTokens"]}]}"#;
         let (base, _) = serve(vec![(200, body)]).await;
-        let ep = LlmEndpointConfig { api_key: "k".into(), base_url: base, model: String::new() };
+        let ep = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: base,
+            model: String::new(),
+        };
         let models = list_models(LlmProvider::Gemini, &ep).await.unwrap();
         assert_eq!(models, vec!["gemini-2.5-flash", "gemini-2.5-pro"]);
     }
@@ -1175,10 +1604,21 @@ mod tests {
             let _held = listener.accept().await;
             tokio::time::sleep(Duration::from_secs(5)).await;
         });
-        let mut cfg = LlmConfig { timeout_secs: 1, provider: LlmProvider::Openai, ..Default::default() };
-        cfg.openai = LlmEndpointConfig { api_key: "k".into(), base_url: format!("http://{addr}"), model: "m".into() };
+        let mut cfg = LlmConfig {
+            timeout_secs: 1,
+            provider: LlmProvider::Openai,
+            ..Default::default()
+        };
+        cfg.openai = LlmEndpointConfig {
+            api_key: "k".into(),
+            base_url: format!("http://{addr}"),
+            model: "m".into(),
+        };
         let t = Instant::now();
-        let err = rewrite(&cfg, &req(Mode::Dictation, "你好")).await.unwrap_err().to_string();
+        let err = rewrite(&cfg, &req(Mode::Dictation, "你好"))
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(t.elapsed() < Duration::from_secs(3));
         assert!(err.contains("超时"), "{err}");
     }

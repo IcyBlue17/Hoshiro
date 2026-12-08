@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 /// Process-wide vault backed by the OS credential store (cached after the first read).
-static VAULT: LazyLock<Vault> = LazyLock::new(|| Vault::new(Box::new(KeyringStore::system())).with_legacy(Box::new(KeyringStore::new(secrets::LEGACY_SERVICE))));
+static VAULT: LazyLock<Vault> = LazyLock::new(|| {
+    Vault::new(Box::new(KeyringStore::system())).with_legacy(Box::new(KeyringStore::new(secrets::LEGACY_SERVICE)))
+});
 
 pub const RETENTION_VALUES: [&str; 6] = ["never", "24h", "1w", "1m", "1y", "forever"];
 
@@ -31,13 +33,19 @@ pub fn load_with(data_dir: &Path, vault: &Vault) -> Settings {
     secrets::overlay(&mut s, &stored);
     if !from_file.is_empty() {
         if vault.is_available() {
-            log::info!("migrating {} plaintext secret(s) from settings.json to the credential store", from_file.len());
+            log::info!(
+                "migrating {} plaintext secret(s) from settings.json to the credential store",
+                from_file.len()
+            );
             // save_with writes the keychain first (verified) and only then blanks the file.
             if let Err(e) = save_with(data_dir, &s, vault) {
                 log::warn!("secret migration failed: {e:#}");
             }
         } else {
-            log::warn!("credential store unavailable; {} secret(s) stay in settings.json", from_file.len());
+            log::warn!(
+                "credential store unavailable; {} secret(s) stay in settings.json",
+                from_file.len()
+            );
         }
     }
     s
@@ -121,7 +129,10 @@ fn merge(base: &mut Value, over: Value) {
 pub(crate) fn drop_fn_bindings(b: &mut ShortcutBindings) -> bool {
     let mut changed = false;
     let defaults = ShortcutBindings::windows_defaults();
-    let uses_fn = |x: &String| x.split('+').any(|k| k.trim().eq_ignore_ascii_case("fn") || k.trim().eq_ignore_ascii_case("globe"));
+    let uses_fn = |x: &String| {
+        x.split('+')
+            .any(|k| k.trim().eq_ignore_ascii_case("fn") || k.trim().eq_ignore_ascii_case("globe"))
+    };
     for (list, default) in [
         (&mut b.dictation, defaults.dictation),
         (&mut b.ask_anything, defaults.ask_anything),
@@ -186,17 +197,27 @@ pub fn sanitize(s: &mut Settings) {
     if !["mimo", "cloudflare", "azure", "google"].contains(&s.asr.provider.as_str()) {
         s.asr.provider = "mimo".into();
     }
-    for value in [&mut s.asr.cloudflare.account_id, &mut s.asr.cloudflare.api_key,
-        &mut s.asr.cloudflare.model, &mut s.asr.azure.api_key, &mut s.asr.azure.region,
-        &mut s.asr.google.api_key, &mut s.asr.google.service_account_json,
-        &mut s.asr.google.project_id, &mut s.asr.google.location, &mut s.asr.google.model] {
+    for value in [
+        &mut s.asr.cloudflare.account_id,
+        &mut s.asr.cloudflare.api_key,
+        &mut s.asr.cloudflare.model,
+        &mut s.asr.azure.api_key,
+        &mut s.asr.azure.region,
+        &mut s.asr.google.api_key,
+        &mut s.asr.google.service_account_json,
+        &mut s.asr.google.project_id,
+        &mut s.asr.google.location,
+        &mut s.asr.google.model,
+    ] {
         *value = value.trim().to_string();
     }
     if s.asr.google.model.is_empty() {
         s.asr.google.model = d.asr.google.model.clone();
     }
     // Chirp models only exist in regional endpoints; the old default "global" made them fail.
-    if s.asr.google.location.is_empty() || (s.asr.google.location == "global" && s.asr.google.model.starts_with("chirp")) {
+    if s.asr.google.location.is_empty()
+        || (s.asr.google.location == "global" && s.asr.google.model.starts_with("chirp"))
+    {
         s.asr.google.location = d.asr.google.location.clone();
     }
 
@@ -222,7 +243,11 @@ pub fn sanitize(s: &mut Settings) {
             ep.model = def.model.clone();
         }
     }
-    for value in [&mut s.llm.cloudflare.account_id, &mut s.llm.cloudflare.api_key, &mut s.llm.cloudflare.model] {
+    for value in [
+        &mut s.llm.cloudflare.account_id,
+        &mut s.llm.cloudflare.api_key,
+        &mut s.llm.cloudflare.model,
+    ] {
         *value = value.trim().to_string();
     }
     if s.llm.cloudflare.model.is_empty() {
@@ -346,14 +371,19 @@ mod tests {
         assert_eq!(b.paste_last_transcript, vec!["Ctrl+Cmd+V".to_string()]);
         for list in [&w.dictation, &w.ask_anything, &w.translation, &w.paste_last_transcript] {
             for x in list {
-                assert_eq!(crate::platform::hotkey::normalize_binding(x).as_deref(), Some(x.as_str()), "{x} is not canonical");
+                assert_eq!(
+                    crate::platform::hotkey::normalize_binding(x).as_deref(),
+                    Some(x.as_str()),
+                    "{x} is not canonical"
+                );
             }
         }
     }
 
     #[test]
     fn wrong_typed_field_is_skipped() {
-        let s = parse_settings(r#"{"launchAtLogin": "yes", "showInDock": false, "asr": {"mimo": {"apiKey": "k"}}}"#).unwrap();
+        let s = parse_settings(r#"{"launchAtLogin": "yes", "showInDock": false, "asr": {"mimo": {"apiKey": "k"}}}"#)
+            .unwrap();
         assert!(s.launch_at_login);
         assert!(!s.show_in_dock);
         assert_eq!(s.asr.mimo.api_key, "k");
@@ -458,7 +488,11 @@ mod tests {
     fn migration_moves_plaintext_and_blanks_file() {
         let dir = tmp_dir();
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(settings_path(&dir), r#"{"asr":{"mimo":{"apiKey":"SEKRET-m"}},"llm":{"openai":{"apiKey":"SEKRET-o"}},"showInDock":false}"#).unwrap();
+        std::fs::write(
+            settings_path(&dir),
+            r#"{"asr":{"mimo":{"apiKey":"SEKRET-m"}},"llm":{"openai":{"apiKey":"SEKRET-o"}},"showInDock":false}"#,
+        )
+        .unwrap();
         let (v, fake) = fake_vault();
         // pre-existing keychain content is merged, not clobbered
         fake.0.lock().blob = Some(r#"{"llm.gemini.api_key":"SEKRET-g"}"#.into());

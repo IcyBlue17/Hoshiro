@@ -29,8 +29,16 @@ pub const SYNTH_MAGIC: usize = 0x4853_4852; // "HSHR"
 pub const VK_MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 /// The eight modifier keys, in the bit order used by [`PHYSICAL_MODS`] and [`MASK_ON_RELEASE`].
-pub const MODIFIERS: [VIRTUAL_KEY; 8] =
-    [VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN];
+pub const MODIFIERS: [VIRTUAL_KEY; 8] = [
+    VK_LSHIFT,
+    VK_RSHIFT,
+    VK_LCONTROL,
+    VK_RCONTROL,
+    VK_LMENU,
+    VK_RMENU,
+    VK_LWIN,
+    VK_RWIN,
+];
 
 /// Modifiers held right now by the user, as seen by the keyboard hook (our own injected events excluded).
 pub static PHYSICAL_MODS: AtomicU32 = AtomicU32::new(0);
@@ -114,7 +122,10 @@ pub fn from_wide(buf: &[u16]) -> String {
 
 fn is_extended(vk: VIRTUAL_KEY) -> bool {
     // Right-hand modifiers, Win keys, navigation cluster, arrows.
-    matches!(vk.0, 0xA3 | 0xA5 | 0x5B | 0x5C | 0x5D | 0x21..=0x28 | 0x2D | 0x2E | 0x6F | 0x90)
+    matches!(
+        vk.0,
+        0xA3 | 0xA5 | 0x5B | 0x5C | 0x5D | 0x21..=0x28 | 0x2D | 0x2E | 0x6F | 0x90
+    )
 }
 
 pub fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
@@ -129,7 +140,13 @@ pub fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
-            ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: SYNTH_MAGIC },
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: SYNTH_MAGIC,
+            },
         },
     }
 }
@@ -168,7 +185,11 @@ pub fn post_shortcut(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> anyhow::Result<(
 }
 
 fn post_shortcut_inner(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> anyhow::Result<()> {
-    let lifted: Vec<VIRTUAL_KEY> = MODIFIERS.iter().copied().filter(|m| !mods.contains(m) && key_down_now(*m)).collect();
+    let lifted: Vec<VIRTUAL_KEY> = MODIFIERS
+        .iter()
+        .copied()
+        .filter(|m| !mods.contains(m) && key_down_now(*m))
+        .collect();
     let mut first = Vec::with_capacity(16);
     if lifted.iter().any(|m| is_alt_or_win(*m)) {
         first.push(key_input(VK_MASK, false));
@@ -285,7 +306,10 @@ pub fn parent_pid(pid: u32) -> Option<u32> {
     };
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut e = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut found = None;
         if Process32FirstW(snap, &mut e).is_ok() {
             loop {
@@ -405,7 +429,11 @@ pub fn foreground() -> Option<Foreground> {
         .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("ApplicationFrameHost.exe"));
     if is_frame_host {
         if let Some(child_pid) = hosted_app_pid(hwnd, pid) {
-            return Some(Foreground { hwnd, pid: child_pid, path: process_path(child_pid) });
+            return Some(Foreground {
+                hwnd,
+                pid: child_pid,
+                path: process_path(child_pid),
+            });
         }
     }
     Some(Foreground { hwnd, pid, path })
@@ -443,12 +471,17 @@ pub fn app_display_name(path: &Path) -> String {
     let found = version_string(path, "FileDescription")
         .filter(|s| !generic_description(s))
         .or_else(|| version_string(path, "ProductName"));
-    DESCRIPTIONS.lock().get_or_insert_with(HashMap::new).insert(path.to_path_buf(), found.clone());
+    DESCRIPTIONS
+        .lock()
+        .get_or_insert_with(HashMap::new)
+        .insert(path.to_path_buf(), found.clone());
     found.unwrap_or_else(|| file_stem(path))
 }
 
 fn file_stem(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Some apps ship a useless description ("Electron", "Application").
@@ -471,7 +504,8 @@ fn version_string(path: &Path, field: &str) -> Option<String> {
         let mut len = 0u32;
         let mut langs: Vec<(u16, u16)> = Vec::new();
         let q = wide("\\VarFileInfo\\Translation");
-        if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && !ptr.is_null() {
+        if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && !ptr.is_null()
+        {
             let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
             langs.extend(pairs.as_chunks::<2>().0.iter().map(|&[lang, cp]| (lang, cp)));
         }
@@ -481,7 +515,10 @@ fn version_string(path: &Path, field: &str) -> Option<String> {
             let q = wide(&format!("\\StringFileInfo\\{lang:04x}{cp:04x}\\{field}"));
             let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
             let mut l = 0u32;
-            if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut p, &mut l).as_bool() && !p.is_null() && l > 1 {
+            if VerQueryValueW(data.as_ptr() as *const _, PCWSTR(q.as_ptr()), &mut p, &mut l).as_bool()
+                && !p.is_null()
+                && l > 1
+            {
                 let s = from_wide(std::slice::from_raw_parts(p as *const u16, l as usize));
                 let s = s.trim().to_string();
                 if !s.is_empty() {
@@ -526,10 +563,14 @@ mod tests {
 
     #[test]
     fn display_name_of_a_system_binary() {
-        let notepad = PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\notepad.exe");
+        let notepad =
+            PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\notepad.exe");
         if notepad.exists() {
             assert!(!app_display_name(&notepad).is_empty());
         }
-        assert_eq!(app_id_for_path(Path::new("C:\\X\\app-1.2\\Slack.exe")).as_deref(), Some("slack.exe"));
+        assert_eq!(
+            app_id_for_path(Path::new("C:\\X\\app-1.2\\Slack.exe")).as_deref(),
+            Some("slack.exe")
+        );
     }
 }

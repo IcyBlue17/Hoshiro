@@ -31,18 +31,19 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadInformation, SetThreadPriority, ThreadPowerThrottling, THREAD_POWER_THROTTLING_CURRENT_VERSION,
-    THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_TIME_CRITICAL,
+    GetCurrentThread, SetThreadInformation, SetThreadPriority, ThreadPowerThrottling,
+    THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
+    THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_LCONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, KillTimer, PeekMessageW, PostThreadMessageW, SetTimer,
-    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
-    MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP,
-    WM_KEYDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG,
+    MSLLHOOKSTRUCT, PM_NOREMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_KEYDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_QUIT, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 /// Replay a swallowed Alt/Win release behind a mask key. wParam = virtual key.
@@ -202,7 +203,13 @@ impl Shared {
                 }
                 self.mark_held_alt_win(&held);
             }
-            (o.actions, o.swallow && regular, before, m.next_deadline(), !m.held_keys().is_empty())
+            (
+                o.actions,
+                o.swallow && regular,
+                before,
+                m.next_deadline(),
+                !m.held_keys().is_empty(),
+            )
         };
         if !actions.is_empty() {
             self.send(Msg::Actions(actions));
@@ -241,13 +248,25 @@ impl Shared {
         // from the scan code / extended flag, or they would land in `held` as unmatchable keys.
         vk = match vk {
             0x10 => {
-                if kb.scanCode & 0xFF == 0x36 { 0xA1 } else { 0xA0 } // -> Right/Left Shift
+                if kb.scanCode & 0xFF == 0x36 {
+                    0xA1
+                } else {
+                    0xA0
+                } // -> Right/Left Shift
             }
             0x11 => {
-                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 { 0xA3 } else { 0xA2 } // -> Right/Left Ctrl
+                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 {
+                    0xA3
+                } else {
+                    0xA2
+                } // -> Right/Left Ctrl
             }
             0x12 => {
-                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 { 0xA5 } else { 0xA4 } // -> Right/Left Alt
+                if kb.flags.0 & LLKHF_EXTENDED.0 != 0 {
+                    0xA5
+                } else {
+                    0xA4
+                } // -> Right/Left Alt
             }
             v => v,
         };
@@ -276,7 +295,9 @@ impl Shared {
             if MASK_ON_RELEASE.fetch_and(!b, Ordering::AcqRel) & b != 0 {
                 // Replay the release after a mask key once this callback returned.
                 let tid = self.thread_id.load(Ordering::Acquire);
-                if tid != 0 && unsafe { PostThreadMessageW(tid, WM_MASKED_RELEASE, WPARAM(vk as usize), LPARAM(0)) }.is_ok() {
+                if tid != 0
+                    && unsafe { PostThreadMessageW(tid, WM_MASKED_RELEASE, WPARAM(vk as usize), LPARAM(0)) }.is_ok()
+                {
                     return true;
                 }
             }
@@ -336,7 +357,17 @@ impl Shared {
             let mut m = self.machine.lock();
             for k in released {
                 log::debug!("hotkey resync: {k} is no longer down");
-                actions.extend(m.handle(KeyEvent { key: k, down: false, t_ms: now }, phase).actions);
+                actions.extend(
+                    m.handle(
+                        KeyEvent {
+                            key: k,
+                            down: false,
+                            t_ms: now,
+                        },
+                        phase,
+                    )
+                    .actions,
+                );
             }
         }
         if !actions.is_empty() {
@@ -402,7 +433,10 @@ fn hooks_look_dead(now: u32, last_input: u32, last_hook: u32) -> bool {
 }
 
 fn last_input_time() -> Option<u32> {
-    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let mut info = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
     unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
 }
 
@@ -426,7 +460,8 @@ fn make_hook_thread_responsive() {
             &state as *const _ as *const _,
             std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32,
         ) {
-            log::debug!("opting the hook thread out of power throttling failed: {e}"); // pre-1709 Windows
+            log::debug!("opting the hook thread out of power throttling failed: {e}");
+            // pre-1709 Windows
         }
     }
 }
@@ -522,7 +557,10 @@ impl Driver {
         }
 
         log::info!("hotkey engine started (low-level hooks)");
-        Ok(Self { shared, hook_thread: Some(hook_thread) })
+        Ok(Self {
+            shared,
+            hook_thread: Some(hook_thread),
+        })
     }
 
     pub fn update_bindings(&self, bindings: ShortcutBindings) {
@@ -643,7 +681,9 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
             }
             WM_TIMER if health_timer != 0 && msg.wParam.0 == health_timer => {
                 // Only judge with the mouse hook in place: without it, mouse moves never reach a hook.
-                let (Some(input), true) = (last_input_time(), hooks.mouse.is_some()) else { continue };
+                let (Some(input), true) = (last_input_time(), hooks.mouse.is_some()) else {
+                    continue;
+                };
                 let now = unsafe { GetTickCount() };
                 if !hooks_look_dead(now, input, LAST_HOOK_TIME.load(Ordering::Relaxed)) {
                     continue;
@@ -675,7 +715,10 @@ fn hook_thread_main(shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
                 shared.resync(true);
                 let idle = shared.machine.lock().held_keys().is_empty()
                     && !shared.capturing.load(Ordering::Acquire)
-                    && shared.now_ms().saturating_sub(shared.last_event_ms.load(Ordering::Relaxed)) > 5_000;
+                    && shared
+                        .now_ms()
+                        .saturating_sub(shared.last_event_ms.load(Ordering::Relaxed))
+                        > 5_000;
                 if idle {
                     reinstall(&mut hooks, "periodic");
                     last_reinstall = Instant::now();
@@ -816,7 +859,13 @@ mod live_tests {
         press(VK_LWIN.0, true);
         press(VK_LCONTROL.0, true);
         let second = rx.recv_timeout(Duration::from_secs(2));
-        assert_eq!(first, Ok(HotkeyAction::Start { mode: crate::types::Mode::Dictation, locked: false }));
+        assert_eq!(
+            first,
+            Ok(HotkeyAction::Start {
+                mode: crate::types::Mode::Dictation,
+                locked: false
+            })
+        );
         assert_eq!(second, Ok(HotkeyAction::Finish));
         drop(d);
     }

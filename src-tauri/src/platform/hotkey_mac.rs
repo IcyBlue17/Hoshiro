@@ -2,12 +2,11 @@
 
 use super::*;
 use crate::platform::gesture::{
-    family_flag, is_modifier, key_for_code, modifier_family, modifier_transition, mouse_button_name,
-    mouse_button_number, code_for_key, unknown_key_name, KeyName,
+    code_for_key, family_flag, is_modifier, key_for_code, modifier_family, modifier_transition, mouse_button_name,
+    mouse_button_number, unknown_key_name, KeyName,
 };
 use crate::platform::mac::{
-    CGEventSourceButtonState, CGEventSourceFlagsState, CGEventSourceKeyState, EVENT_SOURCE_USER_DATA_FIELD,
-    SYNTH_MAGIC,
+    CGEventSourceButtonState, CGEventSourceFlagsState, CGEventSourceKeyState, EVENT_SOURCE_USER_DATA_FIELD, SYNTH_MAGIC,
 };
 use core_foundation::base::TCFType;
 use core_foundation::mach_port::CFMachPort;
@@ -118,7 +117,14 @@ impl Shared {
                             });
                         let missed_up = down && held == key;
                         if stale || missed_up {
-                            let o = m.handle(KeyEvent { key: held, down: false, t_ms: now }, phase);
+                            let o = m.handle(
+                                KeyEvent {
+                                    key: held,
+                                    down: false,
+                                    t_ms: now,
+                                },
+                                phase,
+                            );
                             actions.extend(o.actions);
                         }
                     }
@@ -151,7 +157,14 @@ impl Shared {
             let mut m = self.machine.lock();
             for held in m.held_keys().to_vec() {
                 if !physically_down(held, flags) {
-                    let o = m.handle(KeyEvent { key: held, down: false, t_ms: now }, phase);
+                    let o = m.handle(
+                        KeyEvent {
+                            key: held,
+                            down: false,
+                            t_ms: now,
+                        },
+                        phase,
+                    );
                     actions.extend(o.actions);
                 }
             }
@@ -200,8 +213,7 @@ impl Shared {
                 }
                 _ => {
                     let button = CGEventGetIntegerValueField(event, FIELD_MOUSE_BUTTON);
-                    let key = mouse_button_name(button)
-                        .unwrap_or_else(|| unknown_key_name("Mouse", button + 1));
+                    let key = mouse_button_name(button).unwrap_or_else(|| unknown_key_name("Mouse", button + 1));
                     self.process(key, etype == OTHER_MOUSE_DOWN, None, false)
                 }
             }
@@ -286,7 +298,11 @@ impl Driver {
             .map_err(|e| anyhow::anyhow!("failed to spawn hotkey worker: {e}"))?;
 
         log::info!("hotkey engine started");
-        Ok(Self { shared, run_loop, tap_thread: Some(tap_thread) })
+        Ok(Self {
+            shared,
+            run_loop,
+            tap_thread: Some(tap_thread),
+        })
     }
 
     pub fn update_bindings(&self, bindings: ShortcutBindings) {
@@ -330,7 +346,8 @@ impl Drop for Driver {
 }
 
 fn tap_thread_main(shared: Arc<Shared>, ready: Sender<Result<CFRunLoop, String>>) {
-    let mask: u64 = (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED) | (1 << OTHER_MOUSE_DOWN) | (1 << OTHER_MOUSE_UP);
+    let mask: u64 =
+        (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED) | (1 << OTHER_MOUSE_DOWN) | (1 << OTHER_MOUSE_UP);
     // kCGSessionEventTap = 1, kCGHeadInsertEventTap = 0, kCGEventTapOptionDefault = 0 (active)
     let user_info = Arc::as_ptr(&shared) as *mut c_void;
     let port = unsafe { CGEventTapCreate(1, 0, 0, mask, tap_callback, user_info) };

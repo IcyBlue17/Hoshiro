@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 /// `bundle_id` is the lowercased WM_CLASS (or process name) recorded with the transcript.
 pub fn app_icon_png(bundle_id: &str, px: u32) -> Option<Vec<u8>> {
-    let icon = linux::desktop_entry(bundle_id).and_then(|e| e.icon).unwrap_or_else(|| bundle_id.to_string());
+    let icon = linux::desktop_entry(bundle_id)
+        .and_then(|e| e.icon)
+        .unwrap_or_else(|| bundle_id.to_string());
     let path = find_icon(&icon, px)?;
     let side = px.max(16) as i32;
     let pb = Pixbuf::from_file_at_size(&path, side, side).ok()?;
@@ -44,15 +46,20 @@ fn find_icon(name: &str, px: u32) -> Option<PathBuf> {
         let icons = data.join("icons");
         let mut themes: Vec<PathBuf> = vec![icons.join("hicolor")];
         if let Ok(rd) = std::fs::read_dir(&icons) {
-            let mut others: Vec<PathBuf> =
-                rd.flatten().map(|e| e.path()).filter(|t| !t.ends_with("hicolor") && t.is_dir()).collect();
+            let mut others: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|t| !t.ends_with("hicolor") && t.is_dir())
+                .collect();
             others.sort();
             themes.extend(others);
         }
         for (i, theme) in themes.iter().enumerate() {
             let Ok(sizes) = std::fs::read_dir(theme) else { continue };
             for size_dir in sizes.flatten() {
-                let Some(size) = size_dir.file_name().to_str().and_then(size_of_dir) else { continue };
+                let Some(size) = size_dir.file_name().to_str().and_then(size_of_dir) else {
+                    continue;
+                };
                 for f in &files {
                     let cand = size_dir.path().join("apps").join(f);
                     if cand.exists() {

@@ -68,7 +68,9 @@ impl HotkeyEngine {
     /// `phase` is called on the tap thread for every key event, so it must be a cheap non-blocking read.
     /// `on_action` is invoked on a dedicated worker thread (never inside the tap callback), in order.
     pub fn start(bindings: ShortcutBindings, phase: PhaseReader, on_action: ActionCallback) -> anyhow::Result<Self> {
-        Ok(Self { inner: driver::Driver::start(bindings, phase, on_action)? })
+        Ok(Self {
+            inner: driver::Driver::start(bindings, phase, on_action)?,
+        })
     }
 
     /// Replace the active bindings (after settings change).

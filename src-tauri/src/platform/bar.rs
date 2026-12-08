@@ -76,7 +76,12 @@ mod tests {
     use super::*;
 
     fn r(x: f64, y: f64, w: f64, h: f64) -> HitRect {
-        HitRect { x, y, width: w, height: h }
+        HitRect {
+            x,
+            y,
+            width: w,
+            height: h,
+        }
     }
 
     #[test]

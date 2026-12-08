@@ -25,7 +25,15 @@ fn reg_string(root: HKEY, sub: &str, name: &str) -> Option<String> {
     let mut buf = vec![0u16; 256];
     let mut len = (buf.len() * 2) as u32;
     let r = unsafe {
-        RegGetValueW(root, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len))
+        RegGetValueW(
+            root,
+            PCWSTR(sub.as_ptr()),
+            PCWSTR(name.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut len),
+        )
     };
     r.is_ok().then(|| win::from_wide(&buf))
 }
@@ -50,7 +58,16 @@ pub fn microphone() -> PermissionState {
 pub fn open_url(url: &str) {
     let op = wide("open");
     let target = wide(url);
-    let r = unsafe { ShellExecuteW(None, PCWSTR(op.as_ptr()), PCWSTR(target.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(op.as_ptr()),
+            PCWSTR(target.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
     if r.0 as isize <= 32 {
         log::warn!("failed to open {url} (ShellExecute {})", r.0 as isize);
     }
@@ -71,7 +88,10 @@ pub fn running_pids(bundle_id: &str) -> Vec<i32> {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return pids;
         };
-        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         if Process32FirstW(snap, &mut entry).is_ok() {
             loop {
                 if win::from_wide(&entry.szExeFile).eq_ignore_ascii_case(&exe) {
@@ -133,7 +153,10 @@ mod tests {
     #[test]
     fn mic_consent_combination() {
         assert_eq!(mic_state(None, None, None), PermissionState::Granted);
-        assert_eq!(mic_state(Some("Allow"), Some("Allow"), Some("Allow")), PermissionState::Granted);
+        assert_eq!(
+            mic_state(Some("Allow"), Some("Allow"), Some("Allow")),
+            PermissionState::Granted
+        );
         assert_eq!(mic_state(Some("Allow"), Some("Deny"), None), PermissionState::Denied);
         assert_eq!(mic_state(Some("Deny"), None, None), PermissionState::Denied);
         assert_eq!(mic_state(None, None, Some("Deny")), PermissionState::Denied);

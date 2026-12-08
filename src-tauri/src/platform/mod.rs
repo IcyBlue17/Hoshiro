@@ -3,18 +3,18 @@
 //! macOS, Windows and Linux are implemented; other OSes get compiling stubs (cfg-gated).
 
 pub mod bar;
-mod gesture;
-#[cfg(target_os = "macos")]
-mod mac;
-#[cfg(windows)]
-pub(crate) mod win;
-#[cfg(target_os = "linux")]
-pub(crate) mod linux;
 pub mod context;
+mod gesture;
 pub mod hotkey;
 pub mod icons;
 pub mod insert;
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 pub mod media;
 pub mod permissions;
+#[cfg(windows)]
+pub(crate) mod win;
 
 pub use context::AppContext;

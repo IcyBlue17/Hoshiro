@@ -52,7 +52,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
@@ -61,6 +61,7 @@ jobs:
       # tauri::generate_context! 需要 dist/ 存在
       - run: mkdir -p dist
         shell: bash
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
       # 每个平台各自的 cfg 代码只在本平台编译，所以 clippy 在三个平台都跑
       - run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings

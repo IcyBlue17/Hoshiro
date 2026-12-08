@@ -22,12 +22,18 @@ struct Cache {
 }
 
 static CACHE: once_cell::sync::Lazy<Mutex<Cache>> = once_cell::sync::Lazy::new(|| Mutex::new(Cache::default()));
-static CHECK_GATE: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
+static CHECK_GATE: once_cell::sync::Lazy<tokio::sync::Mutex<()>> =
+    once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 /// Version of the update we know about (for the tray label).
 pub fn known_version() -> Option<String> {
-    CACHE.lock().info.as_ref().filter(|i| i.available).and_then(|i| i.version.clone())
+    CACHE
+        .lock()
+        .info
+        .as_ref()
+        .filter(|i| i.available)
+        .and_then(|i| i.version.clone())
 }
 
 pub fn cached() -> Option<UpdateInfo> {
@@ -50,7 +56,13 @@ fn info_from(current: String, update: Option<&Update>) -> UpdateInfo {
                 .and_then(|d| chrono::DateTime::from_timestamp(d.unix_timestamp(), 0))
                 .map(|d| d.to_rfc3339()),
         },
-        None => UpdateInfo { available: false, current_version: current, version: None, notes: None, date: None },
+        None => UpdateInfo {
+            available: false,
+            current_version: current,
+            version: None,
+            notes: None,
+            date: None,
+        },
     }
 }
 
@@ -74,7 +86,13 @@ pub async fn check(app: &AppHandle) -> Result<UpdateInfo, String> {
                 c.pending = found;
             }
             tray::refresh_now(app);
-            let _ = app.emit(events::UPDATE_CHECKED, UpdateChecked { info: Some(info.clone()), error: None });
+            let _ = app.emit(
+                events::UPDATE_CHECKED,
+                UpdateChecked {
+                    info: Some(info.clone()),
+                    error: None,
+                },
+            );
             if announce {
                 let _ = app.emit(events::UPDATE_AVAILABLE, &info);
             }
@@ -82,7 +100,13 @@ pub async fn check(app: &AppHandle) -> Result<UpdateInfo, String> {
         }
         Err(e) => {
             log::warn!("update check failed: {e}");
-            let _ = app.emit(events::UPDATE_CHECKED, UpdateChecked { info: None, error: Some(CHECK_FAILED.into()) });
+            let _ = app.emit(
+                events::UPDATE_CHECKED,
+                UpdateChecked {
+                    info: None,
+                    error: Some(CHECK_FAILED.into()),
+                },
+            );
             Err(CHECK_FAILED.into())
         }
     }
