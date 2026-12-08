@@ -1,9 +1,23 @@
 name: CI
 
 # PR 与手动触发：前端类型检查 + 构建，三个平台的 Rust 单元测试与 clippy，以及 macOS app 的打包与签名检查。
+# 推送到 main 时也跑 Rust 任务：GitHub 的缓存按分支隔离，PR 只能读到自己和 main 的缓存。
+# main 上有一份热缓存，新开的 PR 第一次运行就是增量编译（否则每个新 PR 都要冷编译 15 分钟以上）。
 # 全部跑在 GitHub 托管机器上（来自 fork 的 PR 不应进入自建 runner）。拿不到签名 secrets 时 macOS 自动改用 ad-hoc 签名。
 on:
   pull_request:
+    paths-ignore: # 与 nightly 一致：只改文档 / 文档站（frontend/）时不跑
+      - "**.md"
+      - "docs/**"
+      - "frontend/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "frontend/**"
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 concurrency:
@@ -17,8 +31,26 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # 只改了前端（或其他与 Rust 无关的文件）的 PR 跳过三个平台的 Rust 任务。
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            rust:
+              - "src-tauri/**"
+              - ".github/workflows/ci.yml"
+
   frontend:
     name: frontend
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -29,6 +61,8 @@ jobs:
 
   rust:
     name: rust-${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +74,9 @@ jobs:
           - name: macos
             os: macos-latest
     runs-on: ${{ matrix.os }}
+    env:
+      # 只留行号（panic 回溯仍有文件与行号）：target 目录小一大半，缓存上传 / 下载 / 解压与链接都更快
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v6
 
@@ -50,33 +87,58 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev
 
+      # Windows 的 NTFS + Defender 对 cargo 这种大量小文件读写很慢：把代码、target 与 cargo 下载缓存都放到 ReFS Dev Drive 上。
+      # 之后的步骤用 DEV_DRIVE_WORKSPACE 作工作目录；其他平台上它为空，回退到默认工作目录。
+      - name: Windows Dev Drive
+        if: runner.os == 'Windows'
+        uses: samypr100/setup-dev-drive@v4
+        with:
+          drive-size: 20GB
+          workspace-copy: true
+          trusted-dev-drive: true
+          env-mapping: |
+            CARGO_HOME,{{ DEV_DRIVE }}/.cargo
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}/src-tauri -> target
           key: ci-${{ matrix.name }}
+          # 失败或被取消的运行也保存缓存：否则修 clippy 报错的下一次推送又要从头编译
+          cache-on-failure: true
 
       # tauri::generate_context! 需要 dist/ 存在
       - run: mkdir -p dist
         shell: bash
-      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
+      # rustfmt 与平台无关，跑一次就够
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
       # 每个平台各自的 cfg 代码只在本平台编译，所以 clippy 在三个平台都跑
       - run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
 
   macos-bundle:
     name: macos-bundle
+    # main 上的 nightly 已经打包、签名并公证同一份代码
+    if: github.event_name != 'push'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      # 与 nightly / release 的 Apple 芯片任务共用同一份 release 缓存（同样的 target、toolchain 与 CARGO_* 环境变量）：
+      # main 上每次 nightly 都会刷新它，新 PR 第一次运行就是增量编译。
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: ci-macos-bundle
+          shared-key: macos-aarch64-apple-darwin
       - run: bun install --frozen-lockfile
 
       # PR 只签名不公证：公证要几分钟，留给 nightly / 正式版。fork 的 PR 拿不到 secrets，会退回 ad-hoc。
@@ -92,9 +154,9 @@ jobs:
           notarize: "false"
 
       - name: Build
-        run: bun run tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: bun run tauri build --target aarch64-apple-darwin --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Verify code signature
         run: |
-          app=$(ls -d src-tauri/target/release/bundle/macos/*.app | head -1)
+          app=$(ls -d src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
           .github/actions/macos-signing/verify.sh "$app" "${{ steps.signing.outputs.mode }}" false
