@@ -57,7 +57,8 @@ impl Kind {
 pub fn classify(provider: &str) -> Kind {
     let p = provider.trim().to_ascii_lowercase();
     // Cloudflare speech is recorded as exactly "Cloudflare"; its rewrite models as "Cloudflare Workers AI".
-    if p == "openai transcription" || p == "cloudflare" || ["mimo", "azure", "google"].iter().any(|n| p.starts_with(n)) {
+    if p == "openai transcription" || p == "cloudflare" || ["mimo", "azure", "google"].iter().any(|n| p.starts_with(n))
+    {
         Kind::Asr
     } else {
         Kind::Llm
