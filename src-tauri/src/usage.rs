@@ -57,7 +57,8 @@ impl Kind {
 pub fn classify(provider: &str) -> Kind {
     let p = provider.trim().to_ascii_lowercase();
     // Cloudflare speech is recorded as exactly "Cloudflare"; its rewrite models as "Cloudflare Workers AI".
-    if p == "cloudflare" || ["mimo", "azure", "google"].iter().any(|n| p.starts_with(n)) {
+    if p == "openai transcription" || p == "cloudflare" || ["mimo", "azure", "google"].iter().any(|n| p.starts_with(n))
+    {
         Kind::Asr
     } else {
         Kind::Llm
@@ -110,7 +111,7 @@ mod tests {
     use serde_json::json;
     #[test]
     fn classifies_asr_vs_llm() {
-        for p in ["MiMo", "Cloudflare", "Azure Speech", "Google Speech"] {
+        for p in ["MiMo", "Cloudflare", "Azure Speech", "Google Speech", "OpenAI Transcription"] {
             assert_eq!(classify(p), Kind::Asr, "{p}");
         }
         for p in ["Gemini", "Anthropic", "OpenAI 兼容服务", "Cloudflare Workers AI"] {

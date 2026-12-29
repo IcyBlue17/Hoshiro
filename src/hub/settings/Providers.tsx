@@ -23,8 +23,9 @@ function googleJsonProject(json: string): string {
   }
 }
 
-export const ASR_NAMES = { mimo: "MiMo", cloudflare: "Cloudflare", azure: "Azure", google: "Google" };
+export const ASR_NAMES = { mimo: "MiMo", cloudflare: "Cloudflare", azure: "Azure", google: "Google", openai: "OpenAI" };
 export function asrReady(asr: AsrConfig) {
+  if (asr.provider === "openai") return !!asr.openai.apiKey.trim();
   if (asr.provider === "google") return !!asr.google.serviceAccountJson.trim() && !!(asr.google.projectId.trim() || googleJsonProject(asr.google.serviceAccountJson));
   if (asr.provider === "cloudflare") return !!asr.cloudflare.apiKey.trim() && !!asr.cloudflare.accountId.trim();
   if (asr.provider === "azure") return !!asr.azure.apiKey.trim() && !!asr.azure.region.trim();
@@ -95,7 +96,7 @@ function OtherAsrForm() {
   const provider = settings.asr.provider;
   const tester = useTester(() => api.testAsr(settings.asr));
   const c = settings.asr;
-  return <Group title={`语音识别 · ${ASR_NAMES[provider]}${provider === "azure" || provider === "google" ? " · 流式" : ""}`}>
+  return <Group title={`语音识别 · ${ASR_NAMES[provider]}${provider === "azure" || provider === "google" || provider === "openai" ? " · 流式" : ""}`}>
     {provider === "cloudflare" && <>
       <Row title="账户 ID"><TextField label="Cloudflare 账户 ID" value={c.cloudflare.accountId} onCommit={(v) => update((d) => void (d.asr.cloudflare.accountId = v.trim()))} width={300} /></Row>
       <Row title="API Token" desc="需要 Workers AI 读取/运行权限。"><SecretInput label="Cloudflare API Token" value={c.cloudflare.apiKey} onCommit={(v) => update((d) => void (d.asr.cloudflare.apiKey = v.trim()))} width={300} /></Row>
@@ -103,6 +104,11 @@ function OtherAsrForm() {
         <CloudflareModel models={CLOUDFLARE_ASR_MODELS} model={c.cloudflare.model} label="自定义 Cloudflare 模型" onCommit={(v) => update((d) => void (d.asr.cloudflare.model = v))} />
       </Row>
     </>}
+    {provider === "openai" && (
+      <Row title="API Key" desc="gpt-live-transcribe · 支持中文和中英混合。">
+        <SecretInput label="OpenAI 转写 API Key" value={c.openai.apiKey} onCommit={(v) => update((d) => void (d.asr.openai.apiKey = v.trim()))} width={300} />
+      </Row>
+    )}
     {provider === "azure" && <>
       <Row title="Speech Key"><SecretInput label="Azure Speech Key" value={c.azure.apiKey} onCommit={(v) => update((d) => void (d.asr.azure.apiKey = v.trim()))} width={300} /></Row>
       <Row title="区域" desc="须与 Speech 资源区域一致，例如 eastasia。"><TextField label="Azure 区域" value={c.azure.region} onCommit={(v) => update((d) => void (d.asr.azure.region = v.trim()))} width={300} /></Row>

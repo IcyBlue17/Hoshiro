@@ -8,6 +8,8 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 
+mod openai;
+
 pub type PcmSender = UnboundedSender<Vec<i16>>;
 const SEGMENT_SAMPLES: usize = 240 * 16_000;
 
@@ -15,6 +17,7 @@ pub fn start(
     cfg: AsrConfig,
     languages: Vec<String>,
     words: Vec<String>,
+    preview: impl Fn(&str) + Send + Sync + 'static,
 ) -> (PcmSender, tauri::async_runtime::JoinHandle<anyhow::Result<String>>) {
     // Share MiMo/reqwest's TLS provider; avoid enabling a second crypto backend for the SDK.
     // ring stays the backend (aws-lc-rs would need cmake/NASM on every build machine); rustls 0.23.48
@@ -27,6 +30,7 @@ pub fn start(
         // Rotate before Google's five-minute limit. Incoming PCM remains queued during finalization.
         loop {
             let (text, ended) = match cfg.provider.as_str() {
+                "openai" => openai::run(&cfg.openai.api_key, &languages, &mut rx, &preview).await?,
                 "google" => google(&cfg, &languages, &words, &mut rx).await?,
                 "azure" => azure(&cfg, &languages, &words, &mut rx).await?,
                 _ => bail!("该服务不支持流式识别"),
@@ -53,7 +57,7 @@ pub async fn transcribe_samples(
     words: Vec<String>,
     samples: Vec<i16>,
 ) -> anyhow::Result<String> {
-    let (tx, task) = start(cfg, languages, words);
+    let (tx, task) = start(cfg, languages, words, |_| {});
     let mut task = RecognitionTask(task);
     // Speech streaming APIs require approximately real-time delivery, including history retries.
     for frame in samples.chunks(3200) {

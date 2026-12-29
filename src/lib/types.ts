@@ -43,7 +43,8 @@ export interface MimoAsrConfig {
 }
 
 export interface AsrConfig {
-  provider: "mimo" | "cloudflare" | "azure" | "google";
+  provider: "mimo" | "cloudflare" | "azure" | "google" | "openai";
+  openai: { apiKey: string };
   mimo: MimoAsrConfig;
   cloudflare: { accountId: string; apiKey: string; model: string };
   azure: { apiKey: string; region: string };
@@ -353,6 +354,7 @@ export interface HitRect {
 /** Event names (Rust -> UI) */
 export const EVENTS = {
   barState: "bar://state",
+  barTranscript: "bar://transcript",
   barLevel: "bar://level", // payload: number 0..1
   barAlert: "bar://alert", // payload: BarAlert
   barAlertDismiss: "bar://alert-dismiss", // payload: string (alert id)

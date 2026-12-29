@@ -384,10 +384,19 @@ impl Controller {
             .unwrap_or_default();
         let stream = Arc::new(Mutex::new(None));
         if settings.asr.streaming() {
+            let app = self.app.clone();
+            let active = Arc::downgrade(&stream);
             let (tx, task) = crate::providers::streaming::start(
                 settings.asr.clone(),
                 settings.selected_languages.clone(),
                 words.clone(),
+                move |text| {
+                    if let Some(stream) = active.upgrade() {
+                        if stream.lock().is_some() {
+                            let _ = app.emit_to("bar", events::BAR_TRANSCRIPT, text);
+                        }
+                    }
+                },
             );
             *stream.lock() = Some(tx);
             chunks.lock().push((0, task));

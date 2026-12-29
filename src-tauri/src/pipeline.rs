@@ -360,6 +360,7 @@ async fn rewrite_stage(
 fn asr_label(s: &Settings) -> String {
     match s.asr.provider.as_str() {
         "cloudflare" => format!("Cloudflare · {}", s.asr.cloudflare.model),
+        "openai" => "OpenAI Transcription · gpt-live-transcribe".into(),
         "azure" => "Azure Speech · streaming".into(),
         "google" => format!("Google Speech · {}", s.asr.google.model),
         _ => format!("MiMo · {}", s.asr.mimo.model),
