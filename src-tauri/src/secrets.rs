@@ -44,6 +44,7 @@ impl Secrets {
 fn visit(s: &mut Settings, mut f: impl FnMut(&'static str, &mut String)) {
     f("asr.mimo.api_key", &mut s.asr.mimo.api_key);
     f("asr.cloudflare.api_key", &mut s.asr.cloudflare.api_key);
+    f("asr.openai.api_key", &mut s.asr.openai.api_key);
     f("asr.azure.api_key", &mut s.asr.azure.api_key);
     f("asr.google.api_key", &mut s.asr.google.api_key);
     f("asr.google.service_account_json", &mut s.asr.google.service_account_json);
@@ -357,6 +358,7 @@ mod tests {
 
     fn with_keys() -> Settings {
         let mut s = Settings::default();
+        s.asr.openai.api_key = "SEKRET-asr".into();
         s.asr.mimo.api_key = "SEKRET-mimo".into();
         s.asr.google.service_account_json = "{\"private_key\":\"SEKRET-sa\"}".into();
         s.llm.openai.api_key = "SEKRET-oai".into();
@@ -395,7 +397,7 @@ mod tests {
     fn split_and_merge_roundtrip() {
         let s = with_keys();
         let sec = extract(&s);
-        assert_eq!(sec.len(), 3);
+        assert_eq!(sec.len(), 4);
         let public = public_copy(&s);
         assert!(extract(&public).is_empty());
         let mut back = public.clone();

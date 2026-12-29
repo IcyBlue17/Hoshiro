@@ -106,9 +106,10 @@ impl Default for MimoAsrConfig {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AsrConfig {
-    pub provider: String, // mimo | cloudflare | azure | google
+    pub provider: String, // mimo | cloudflare | azure | google | openai
     pub mimo: MimoAsrConfig,
     pub cloudflare: CloudflareAsrConfig,
+    pub openai: OpenAiAsrConfig,
     pub azure: AzureAsrConfig,
     pub google: GoogleAsrConfig,
 }
@@ -119,6 +120,7 @@ impl Default for AsrConfig {
             provider: "mimo".into(),
             mimo: MimoAsrConfig::default(),
             cloudflare: CloudflareAsrConfig::default(),
+            openai: Default::default(),
             azure: AzureAsrConfig::default(),
             google: GoogleAsrConfig::default(),
         }
@@ -594,6 +596,7 @@ pub struct HitRect {
 
 pub mod events {
     pub const BAR_STATE: &str = "bar://state";
+    pub const BAR_TRANSCRIPT: &str = "bar://transcript";
     pub const BAR_LEVEL: &str = "bar://level";
     pub const BAR_ALERT: &str = "bar://alert";
     pub const BAR_ALERT_DISMISS: &str = "bar://alert-dismiss";
@@ -736,6 +739,12 @@ impl Default for CloudflareAsrConfig {
         Self { account_id: String::new(), api_key: String::new(), model: "@cf/openai/whisper-large-v3-turbo".into() }
     }
 }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OpenAiAsrConfig {
+    pub api_key: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AzureAsrConfig {
@@ -783,6 +792,7 @@ impl AsrConfig {
         match self.provider.as_str() {
             "mimo" => !self.mimo.api_key.trim().is_empty(),
             "cloudflare" => !self.cloudflare.api_key.trim().is_empty() && !self.cloudflare.account_id.trim().is_empty(),
+            "openai" => !self.openai.api_key.trim().is_empty(),
             "azure" => !self.azure.api_key.trim().is_empty() && !self.azure.region.trim().is_empty(),
             // Speech-to-Text v2 rejects API keys, so only a service account counts.
             "google" => !self.google.service_account_json.trim().is_empty() && self.google.resolved_project().is_some(),
@@ -790,6 +800,6 @@ impl AsrConfig {
         }
     }
     pub fn streaming(&self) -> bool {
-        matches!(self.provider.as_str(), "azure" | "google")
+        matches!(self.provider.as_str(), "azure" | "google" | "openai")
     }
 }

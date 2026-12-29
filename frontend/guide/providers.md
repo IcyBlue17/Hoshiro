@@ -14,6 +14,7 @@ Hoshiro 采用 **Bring Your Own Key (BYOK)** 模式：语音与文本请求直�
 |---|---|---|
 | **小米 MiMo**（推荐） | API Key、服务区域（Global / 中国） | 中文识别率高，响应快，自带标点。模型 `mimo-v2.5-asr` |
 | **Cloudflare Workers AI** | Account ID、API Token | 推荐模型 `Whisper Large v3 Turbo`；受官方排队机制影响延迟约 2~3 秒 |
+| **OpenAI** | 独立的转写 API Key | gpt-live-transcribe · 录音时预览，停止后使用最终文本，支持中英混合 |
 | **Azure Speech** | Speech Key、Region（如 `eastasia`） | 流式传输，边说边识别 |
 | **Google Cloud Speech** | 项目 ID、区域、模型；API Key 或 Service Account JSON | 流式传输，需在 GCP 启用 Speech-to-Text API |
 

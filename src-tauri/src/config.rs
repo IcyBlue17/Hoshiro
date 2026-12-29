@@ -187,13 +187,14 @@ pub fn sanitize(s: &mut Settings) {
         }
     }
 
-    if !["mimo", "cloudflare", "azure", "google"].contains(&s.asr.provider.as_str()) {
+    if !["mimo", "cloudflare", "azure", "google", "openai"].contains(&s.asr.provider.as_str()) {
         s.asr.provider = "mimo".into();
     }
     for value in [
         &mut s.asr.cloudflare.account_id,
         &mut s.asr.cloudflare.api_key,
         &mut s.asr.cloudflare.model,
+        &mut s.asr.openai.api_key,
         &mut s.asr.azure.api_key,
         &mut s.asr.azure.region,
         &mut s.asr.google.api_key,

@@ -56,6 +56,7 @@ function StackItem({ children }: { children: ReactNode }) {
 
 export default function BarApp() {
   const [state, setState] = useState<BarState>(HIDDEN);
+  const [preview, setPreview] = useState("");
   const [alerts, setAlerts] = useState<{ alert: BarAlert; rev: number }[]>([]);
   const [answer, setAnswer] = useState<AskAnswer | null>(null);
   const [hover, setHover] = useState(false);
@@ -75,6 +76,7 @@ export default function BarApp() {
     } else {
       recStart.current = null;
     }
+    if (s.phase !== "recording") setPreview("");
     setState(s);
   }, []);
 
@@ -85,6 +87,7 @@ export default function BarApp() {
     const add = (p: Promise<() => void>) => p.then((u) => (cancelled ? u() : unlisteners.push(u)));
 
     add(listen<BarState>(EVENTS.barState, (s) => { gotEvent.current = true; applyState(s); }));
+    add(listen<string>(EVENTS.barTranscript, (text) => { if (recStart.current != null) setPreview(text); }));
     add(listen<number>(EVENTS.barLevel, (v) => { levelRef.current.v = v; levelRef.current.t = performance.now(); }));
     add(listen<BarAlert>(EVENTS.barAlert, (a) => {
       setAlerts((list) => {
@@ -159,6 +162,11 @@ export default function BarApp() {
                 <AlertCard alert={alert} rev={rev} onClose={closeAlert} onAction={alertAction} />
               </StackItem>
             ))}
+            {phase === "recording" && preview && (
+              <StackItem key="transcript">
+                <div className="chip">{preview}</div>
+              </StackItem>
+            )}
             {chipVisible && (
               <StackItem key="chip">
                 <div className="chip-row" style={{ width: showTime ? 204 : 176 }}>
